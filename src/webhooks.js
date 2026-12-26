@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { auditPull, auditRepo } from './audit.js';
-import { percent } from './badge.js';
+import { percent, aiPercent } from './badge.js';
 
 export function validSignature(secret, body, header) {
   if (!secret || !header) return false;
@@ -10,7 +10,7 @@ export function validSignature(secret, body, header) {
 }
 
 const cell = (v) => String(v).replace(/[|\\`<>\[\]@]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/\s+/g, ' ');
-const split = (share) => (share === null ? 'No attributable commits' : `Human ${percent(share)} · AI ${percent(1 - share)}`);
+const split = (share) => (share === null ? 'No attributable commits' : `Human ${percent(share)} · AI ${aiPercent(share)}`);
 const countsTable = (c) => [
   '| Human | AI-assisted | AI agent | Unattributed | Automation |', '|---|---|---|---|---|',
   `| ${c.human} | ${c.assisted} | ${c.ai} | ${c.unknown} | ${c.automation} |`].join('\n');
