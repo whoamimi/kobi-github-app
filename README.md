@@ -20,15 +20,24 @@ Open http://localhost:3000. Without a `GITHUB_TOKEN`, GitHub allows 60 requests 
 npm test
 ```
 
+## Deploy
+
+Kobi is set up for Vercel: import the repository and deploy, with no build settings to change. Pushes to `main` go to production. Add these environment variables to the project, then redeploy:
+
+- `PUBLIC_URL`: the production address
+- `GITHUB_TOKEN`: see `.env.example`
+
+A `Dockerfile` is included for hosting it elsewhere.
+
 ## Register the GitHub App
 
-Deploy Kobi to a public HTTPS address first (a `Dockerfile` is included), then run this on your own machine:
+Once Kobi has a public HTTPS address, run this on your own machine:
 
 ```bash
 npm run register -- https://kobi.your-domain.com
 ```
 
-Add an organisation name as a second argument to register it there. The script opens GitHub's manifest flow with the right settings and saves the credentials to `.env`. Copy those values to your deployment's secrets.
+Add an organisation name as a second argument to register it there. The script opens GitHub's manifest flow with the right settings and saves the credentials to `.env`. Add those values to the Vercel project's environment variables and redeploy.
 
 | Permission | Access | Why |
 |---|---|---|
@@ -51,7 +60,7 @@ Events: `push`, `pull_request`, `repository`, `check_run`.
 | `/c/OWNER/REPO` | Certificate page |
 | `/api/audit/OWNER/REPO` | The same data as JSON |
 
-Results are cached for 10 minutes. The app clears that cache on every push.
+Results are cached for 10 minutes, and badge images for up to 5 more. A push refreshes the server that receives it, so on Vercel, where several can run at once, a badge can lag by up to 15 minutes.
 
 ## How commits are attributed
 

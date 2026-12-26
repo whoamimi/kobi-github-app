@@ -115,3 +115,8 @@ test('pull request checks enforce the base branch policy on AI commits', async (
   assert.equal((await pr([claude()], {})()).conclusion, 'neutral');
   assert.equal((await pr([claude()], { '.kobi/config.json@base': '{' })()).conclusion, 'failure');
 });
+
+test('the Vercel entry point serves the app', async () => {
+  const { default: entry } = await import('../api/index.js');
+  assert.equal((await entry.fetch(new Request('https://kobi.test/healthz'))).status, 200);
+});
