@@ -129,6 +129,7 @@ test('support and privacy pages show an escaped contact address', async () => {
     const body = await page.text();
     assert.match(body, /help@kobi\.test/);
     assert.ok(!body.includes('"><b>'));
+    if (path === '/privacy') assert.match(body, /change or cancel a plan/);
   }
 });
 
