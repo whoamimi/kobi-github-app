@@ -1,5 +1,5 @@
 import { BENCHMARKS } from './benchmarks.js';
-import { esc, formatDate, mascot, percent } from './badge.js';
+import { esc, formatDate, mascot, percent, aiPercent } from './badge.js';
 
 const FACES = {
   idle: ['M41 46Q38 52 41 58', 'M59 46Q62 52 59 58'],
@@ -145,7 +145,7 @@ export const privacyPage = ({ installUrl, email }) => article({
 });
 
 const TICK = { human: 'Human', assisted: 'AI-assisted', ai: 'AI agent', unknown: 'Unattributed' };
-const meter = (label, share) => `<div><div class="meter-label"><span>${label}</span><span>${share === null ? 'Not enough evidence' : `Human ${percent(share)} · AI ${percent(1 - share)}`}</span></div>
+const meter = (label, share) => `<div><div class="meter-label"><span>${label}</span><span>${share === null ? 'Not enough evidence' : `Human ${percent(share)} · AI ${aiPercent(share)}`}</span></div>
 <div class="meter"${share === null ? ' data-empty' : ''}><i style="width:${share === null ? 0 : (share * 100).toFixed(1)}%"></i></div></div>`;
 
 function benchmarkCard(b) {
@@ -201,7 +201,7 @@ ${tools.length ? `<p class="soft">AI tools declared: ${tools.map(([t, n]) => `${
 </section>
 ${r.files.length ? `<section class="outline"><span class="lab">FILES</span>
 <p class="legend">${Object.entries(TICK).map(([k, v]) => `<span><i class="tick ${k}"></i>${v}</span>`).join('')}<span>oldest to newest</span></p>
-<ul>${r.files.map((f) => `<li><span class="mono path">${esc(f.path)}</span><span class="ticks" role="img" aria-label="${f.commits} commits">${f.ticks.map((k) => `<i class="tick ${k}" title="${TICK[k]}"></i>`).join('')}</span><span class="mono soft">${f.humanShare === null ? 'Unattributed' : `H ${percent(f.humanShare)} · A ${percent(1 - f.humanShare)}`}</span></li>`).join('')}</ul></section>` : ''}
+<ul>${r.files.map((f) => `<li><span class="mono path">${esc(f.path)}</span><span class="ticks" role="img" aria-label="${f.commits} commits">${f.ticks.map((k) => `<i class="tick ${k}" title="${TICK[k]}"></i>`).join('')}</span><span class="mono soft">${f.humanShare === null ? 'Unattributed' : `H ${percent(f.humanShare)} · A ${aiPercent(f.humanShare)}`}</span></li>`).join('')}</ul></section>` : ''}
 ${flags.length || r.configError ? `<section class="outline"><span class="lab">FLAGS</span><ul>${r.configError ? `<li>.kobi/config.json was ignored: ${esc(r.configError)}</li>` : ''}${flags.slice(0, 20).map(([sha, why]) => `<li>${commit(sha)}<span class="path">${esc(why)}</span></li>`).join('')}</ul>${flags.length > 20 ? `<p class="soft">and ${flags.length - 20} more</p>` : ''}</section>` : ''}
 <section class="panel"><span class="lab">BENCHMARKS</span><ul class="benches">${r.benchmarks.map(benchmarkCard).join('')}</ul></section>
 <section class="panel" id="embed" data-badge="${esc(badge)}" data-link="${esc(link)}">

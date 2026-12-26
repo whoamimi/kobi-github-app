@@ -3,6 +3,8 @@
 
 export const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const percent = (v) => `${Math.round(v * 100)}%`;
+// The remainder of the rounded human figure, so that the two always add up to 100.
+export const aiPercent = (humanShare) => `${100 - Math.round(humanShare * 100)}%`;
 export const formatDate = (iso) =>
   new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
 
@@ -73,7 +75,7 @@ export function reportBadge(report, { theme = 'blueprint', show = 'full' } = {})
     caption: `Issued ${formatDate(report.issuedAt)}`,
     value: show !== 'human' && score,
     share: show !== 'score' ? share : undefined,
-    label: `Kobi: ${report.status}. Reliability ${score}${report.score === null ? '' : ' of 10'}. ${share === null ? 'Contribution split unknown' : `${percent(share)} human, ${percent(1 - share)} AI`}.`
+    label: `Kobi: ${report.status}. Reliability ${score}${report.score === null ? '' : ' of 10'}. ${share === null ? 'Contribution split unknown' : `${percent(share)} human, ${aiPercent(share)} AI`}.`
   });
 }
 
