@@ -60,7 +60,12 @@ export function pullCheck(p) {
   return { conclusion, output: { title, summary: [countsTable(p.counts), '', ...notes].join('\n') } };
 }
 
-export async function handleWebhook(event, payload, { gh, publicUrl }) {
+export async function handleWebhook(event, payload, { gh, publicUrl, log = console }) {
+  // Marketplace requires publishers to be notified of plan changes. Kobi is free, so a log entry is enough.
+  if (event === 'marketplace_purchase') {
+    log.info(`Marketplace plan ${payload.action}: ${payload.marketplace_purchase?.account?.login} (${payload.marketplace_purchase?.plan?.name})`);
+    return 'logged';
+  }
   const fullName = payload.repository?.full_name;
   const installation = payload.installation?.id;
   if (!fullName || !installation) return 'ignored';

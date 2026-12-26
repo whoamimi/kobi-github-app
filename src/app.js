@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { auditRepo, NotFound } from './audit.js';
 import { benchmarkBadge, messageBadge, reportBadge } from './badge.js';
 import { GitHub } from './github.js';
-import { certificatePage, landingPage, messagePage } from './pages.js';
+import { certificatePage, landingPage, messagePage, privacyPage, supportPage } from './pages.js';
 import { handleWebhook, validSignature } from './webhooks.js';
 
 const FRESH = 10 * 60e3;
@@ -104,7 +104,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     // Finish before replying: serverless hosts stop work once the response is sent,
     // and a failure then shows in GitHub's delivery log, where it can be redelivered.
     try {
-      return json({ result: await handleWebhook(req.headers.get('x-github-event'), payload, { gh, publicUrl: origin(req) }) });
+      return json({ result: await handleWebhook(req.headers.get('x-github-event'), payload, { gh, publicUrl: origin(req), log }) });
     } catch (e) {
       log.error(e);
       return json({ error: 'processing failed' }, 500);
@@ -128,6 +128,8 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     if (req.method !== 'GET' && req.method !== 'HEAD') return json({ error: 'method not allowed' }, 405);
 
     if (path === '/') return html(landingPage({ installUrl }));
+    if (path === '/support') return html(supportPage({ installUrl, email: env.SUPPORT_EMAIL }));
+    if (path === '/privacy') return html(privacyPage({ installUrl, email: env.SUPPORT_EMAIL }));
     if (path === '/healthz') return reply('ok', 'text/plain');
     if (assets[path]) return assets[path]();
     if (path === '/audit') {
