@@ -38,7 +38,7 @@ Description:
 
 **Events:** Push, Pull request, Repository, Check run.
 
-**Vercel variables:** `GITHUB_APP_ID`, `GITHUB_APP_SLUG` (`databy-kobi`), `GITHUB_WEBHOOK_SECRET`, `GITHUB_PRIVATE_KEY` (generated on the same settings page) and `SUPPORT_EMAIL`. Redeploy afterwards.
+**Vercel variables:** `GITHUB_APP_ID`, `GITHUB_APP_SLUG` (`databy-kobi`), `GITHUB_WEBHOOK_SECRET`, `GITHUB_PRIVATE_KEY` (in the app settings, open Credentials, then Key pairs, and choose New key) and `SUPPORT_EMAIL`. Redeploy afterwards.
 
 ## 2. Marketplace listing
 
