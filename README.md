@@ -26,10 +26,15 @@ Kobi is set up for Vercel: import the repository and deploy, with no build setti
 
 - `PUBLIC_URL`: the production address
 - `GITHUB_TOKEN`: see `.env.example`
+- `SUPPORT_EMAIL`: shown on `/support` and `/privacy`
 
 A `Dockerfile` is included for hosting it elsewhere.
 
-## Register the GitHub App
+## GitHub App
+
+The published app is [Databy Kobi](https://github.com/apps/databy-kobi). Its settings and Marketplace copy are in [marketplace/listing.md](marketplace/listing.md).
+
+### Register your own copy
 
 Once Kobi has a public HTTPS address, run this on your own machine:
 

@@ -120,3 +120,22 @@ test('the Vercel entry point serves the app', async () => {
   const { default: entry } = await import('../api/index.js');
   assert.equal((await entry.fetch(new Request('https://kobi.test/healthz'))).status, 200);
 });
+
+test('support and privacy pages show an escaped contact address', async () => {
+  const app = createApp({ env: { SUPPORT_EMAIL: 'help@kobi.test"><b>' } });
+  for (const path of ['/support', '/privacy']) {
+    const page = await get(app, path);
+    assert.equal(page.status, 200);
+    const body = await page.text();
+    assert.match(body, /help@kobi\.test/);
+    assert.ok(!body.includes('"><b>'));
+  }
+});
+
+test('Marketplace plan changes are logged', async () => {
+  const lines = [];
+  const app = createApp({ fetch: fakeGitHub().fetch, env: appEnv, log: { ...quiet, info: (l) => lines.push(l) } });
+  const res = await app(delivery('marketplace_purchase', { action: 'cancelled', repository: undefined, installation: undefined, marketplace_purchase: { account: { login: 'acme' }, plan: { name: 'Free' } } }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(lines, ['Marketplace plan cancelled: acme (Free)']);
+});

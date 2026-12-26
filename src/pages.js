@@ -32,6 +32,8 @@ ${body}
 
 const install = (url, cls = 'button') => (url ? `<a class="${cls}" href="${esc(url)}">Install GitHub App</a>` : '');
 
+const footer = '<footer><span>Kobi · agentic safety, research integrity and knowledge work</span><span><a href="/support">Support</a> · <a href="/privacy">Privacy</a></span></footer>';
+
 const form = ({ input = '', error }) => `<form class="lookup" action="/audit" method="get">
 <label for="repo">GitHub repository</label>
 <div class="lookup-row">
@@ -87,7 +89,7 @@ ${kobi('idle', 'class="float" id="mascot"')}
 </section>
 ${installUrl ? `<section class="cta"><div><h2>Check every pull request.</h2><p>The app reports AI contributions on each pull request and flags agents that edit outside their permitted files. It reads contents and pull requests, and writes only check results.</p></div>${install(installUrl, 'button inverse')}</section>` : ''}
 </main>
-<footer><span>Kobi · agentic safety, research integrity and knowledge work</span></footer>`
+${footer}`
 });
 
 export const messagePage = ({ title, body, installUrl }) => layout({
@@ -95,6 +97,50 @@ export const messagePage = ({ title, body, installUrl }) => layout({
   page: 'landing',
   body: `<header class="nav"><a class="brand" href="/">${kobi()}Kobi</a><nav>${install(installUrl)}</nav></header>
 <main><section class="message"><h1>${esc(title)}</h1><p class="lead">${esc(body)}</p>${form({})}</section></main>`
+});
+
+const article = ({ title, description, body, installUrl }) => layout({
+  title: `${title} · Kobi`, description, page: 'landing',
+  body: `<header class="nav"><a class="brand" href="/">${kobi()}Kobi</a><nav>${install(installUrl)}</nav></header>
+<main><article class="prose"><h1>${title}</h1>${body}</article></main>${footer}`
+});
+
+const contact = (email) => (email
+  ? `<p>Email <a href="mailto:${esc(email)}">${esc(email)}</a> with the repository address and what you expected to see. Please do not send tokens or private code.</p>`
+  : '<p>Contact the publisher through <a href="https://github.com/whoamimi">github.com/whoamimi</a>.</p>');
+
+export const supportPage = ({ installUrl, email }) => article({
+  title: 'Support', installUrl, description: 'Help with Kobi certificates, badges and pull request checks.',
+  body: `<h2>Contact</h2>${contact(email)}
+<h2>Common questions</h2>
+<h3>My badge says "Repository not found"</h3>
+<p>The repository is private, renamed or misspelt. To publish the certificate of a private repository, install the app and commit <code>{"publicBadge": true}</code> as <code>.kobi/config.json</code>.</p>
+<h3>My badge is out of date</h3><p>Results can lag by up to 15 minutes.</p>
+<h3>A commit is attributed to the wrong side</h3>
+<p>Kobi reads commit authors and trailers such as <code>Co-authored-by</code>. AI use that nobody recorded appears as human, and commits whose email is not linked to a GitHub account are left unattributed.</p>
+<h3>A benchmark says "Not evaluated"</h3><p>Add labelled cases for it to <code>.kobi/evals.json</code>. Kobi never estimates a result.</p>
+<h3>A pull request check failed</h3>
+<p>An AI commit changed a file that the base branch's <code>.kobi/config.json</code> does not permit. The check lists the commits and files.</p>
+<h3>How do I uninstall Kobi?</h3>
+<p>Open your GitHub settings, choose Applications, then Installed GitHub Apps, and select Configure next to Kobi. Uninstalling ends its access at once.</p>`
+});
+
+export const privacyPage = ({ installUrl, email }) => article({
+  title: 'Privacy policy', installUrl, description: 'What Kobi reads from GitHub, how long it keeps it, and who can see it.',
+  body: `<p>Last updated 26 December 2026.</p>
+<h2>What Kobi reads</h2>
+<p>For a repository that someone looks up, or where the app is installed, Kobi reads repository details, commit history (author names, email addresses, account names, messages, signatures and changed files), pull request commits, and the files in <code>.kobi/</code>. GitHub includes code changes in commit details; Kobi uses only file names and line counts.</p>
+<h2>How it is used</h2>
+<p>Only to produce certificates, badges and check results. Kobi does not sell data, use it for advertising, or train AI models with it.</p>
+<h2>What is kept</h2>
+<p>Kobi has no database. Finished reports stay in server memory for up to 24 hours. They contain commit identifiers, file names, counts and scores, but no author names or email addresses. Check results are stored by GitHub in your repository.</p>
+<h2>Who can see it</h2>
+<p>Certificates of public repositories are public. Results for a private repository appear only in its GitHub checks, unless the repository opts in to a public badge.</p>
+<h2>Website visitors</h2>
+<p>Kobi sets no cookies and uses no analytics. Your browser stores your light or dark mode choice. The site is hosted by Vercel, which processes request details such as IP addresses and keeps server logs, including error messages that can name a repository. Fonts load from Google, which receives your IP address.</p>
+<h2>Your choices</h2>
+<p>Uninstalling the app ends its access. For questions or requests about your data, use the contact below.</p>
+<h2>Contact</h2>${contact(email)}`
 });
 
 const TICK = { human: 'Human', assisted: 'AI-assisted', ai: 'AI agent', unknown: 'Unattributed' };
