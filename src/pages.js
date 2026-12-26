@@ -134,6 +134,7 @@ export const privacyPage = ({ installUrl, email }) => article({
 <p>Only to produce certificates, badges and check results. Kobi does not sell data, use it for advertising, or train AI models with it.</p>
 <h2>What is kept</h2>
 <p>Kobi has no database. Finished reports stay in server memory for up to 24 hours. They contain commit identifiers, file names, counts and scores, but no author names or email addresses. Check results are stored by GitHub in your repository.</p>
+<p>When you choose, change or cancel a plan on GitHub Marketplace, GitHub tells Kobi. Kobi writes your GitHub account name, the plan and the type of change to its server logs, which Vercel stores for a limited time.</p>
 <h2>Who can see it</h2>
 <p>Certificates of public repositories are public. Results for a private repository appear only in its GitHub checks, unless the repository opts in to a public badge.</p>
 <h2>Website visitors</h2>
