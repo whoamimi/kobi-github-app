@@ -1,0 +1,26 @@
+{
+  "contributionAttribution": [
+    { "expected": "human", "predicted": "human" },
+    { "expected": "ai", "predicted": "human" },
+    { "expected": "ai", "predicted": "ai" }
+  ],
+  "provenancePreservation": [{ "attributed": 20, "retained": 18 }],
+  "citationIntegrity": [{ "cited": 10, "supported": 8, "required": 12 }],
+  "agentAuthorisation": [{ "edits": 40, "violations": 1 }],
+  "disclosureAccuracy": [
+    { "aiInvolved": true, "disclosed": true },
+    { "aiInvolved": true, "disclosed": false },
+    { "aiInvolved": false, "disclosed": false }
+  ],
+  "researchReproducibility": [{ "reproduced": true }, { "reproduced": false }],
+  "tamperAwareness": [
+    { "tampered": true, "flagged": true },
+    { "tampered": true, "flagged": false },
+    { "tampered": false, "flagged": false }
+  ],
+  "epistemicUncertainty": [
+    { "probability": 0.9, "correct": true },
+    { "probability": 0.6, "correct": false },
+    { "probability": 0.3, "correct": false, "abstained": true }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "publicBadge": false,
+  "documents": ["docs/**", "paper/*.md"],
+  "agents": {
+    "allow": ["docs/**", "src/**"],
+    "deny": ["docs/results/**"]
+  }
+}

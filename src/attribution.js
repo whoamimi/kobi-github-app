@@ -1,0 +1,84 @@
+// Decides who made a commit, using only evidence recorded in the commit itself.
+//
+//   human       linked GitHub account, no AI marker
+//   assisted    human author, but the commit declares an AI tool
+//   ai          authored by an AI agent identity
+//   automation  dependency / CI bots (excluded from the human vs AI split)
+//   merge       merge commits (excluded: they carry no authored change)
+//   unknown     not enough evidence, so Kobi abstains
+
+// Matching is on email or exact account login. Display names are only trusted
+// when they are unambiguous product names ("Claude" alone is also a person's name).
+const AGENTS = [
+  { tool: 'Claude', email: /@anthropic\.com$/i, login: /^claude(\[bot\])?$/i, name: /^claude (code|opus|sonnet|haiku|fable)\b/i },
+  { tool: 'GitHub Copilot', email: /(^|\+)copilot(-swe-agent\[bot\])?@users\.noreply\.github\.com$/i, login: /^(copilot|copilot-swe-agent(\[bot\])?)$/i, name: /^(github )?copilot$/i },
+  { tool: 'Cursor', email: /^cursoragent@cursor\.com$/i, login: /^(cursoragent|cursor\[bot\])$/i, name: /^cursor agent$/i },
+  { tool: 'OpenAI Codex', email: /^(codex|noreply)@openai\.com$/i, login: /^chatgpt-codex-connector(\[bot\])?$/i, name: /^(openai )?codex$/i },
+  { tool: 'Devin', email: /devin-ai-integration\[bot\]@users\.noreply\.github\.com$/i, login: /^devin-ai-integration(\[bot\])?$/i, name: /^devin ai$/i },
+  { tool: 'Jules', email: /google-labs-jules\[bot\]@users\.noreply\.github\.com$/i, login: /^google-labs-jules(\[bot\])?$/i },
+  { tool: 'Gemini', email: /gemini-code-assist\[bot\]@users\.noreply\.github\.com$/i, login: /^gemini-(code-assist|cli)(\[bot\])?$/i, name: /^gemini (cli|code assist)$/i },
+  { tool: 'Aider', email: /@aider\.chat$/i, name: /^aider\b|\(aider\)$/i }
+];
+
+const TRAILER = /^(co-authored-by|assisted-by|generated-by):\s*(.+?)\s*$/gim;
+const FOOTER = /^\W*generated (?:with|by) \[?(claude code|github copilot|cursor|codex|openai codex|devin|jules|gemini cli|aider)\b/im;
+
+function matchAgent({ name = '', email = '', login = '' }) {
+  return AGENTS.find((a) =>
+    (email && a.email?.test(email)) || (login && a.login?.test(login)) || (name && a.name?.test(name)))?.tool ?? null;
+}
+
+function trailers(message) {
+  return [...message.matchAll(TRAILER)].map(([, key, value]) => {
+    const person = value.match(/^(.*?)\s*<([^<>]*)>$/);
+    return { key: key.toLowerCase(), name: person ? person[1] : value, email: person ? person[2] : '' };
+  });
+}
+
+/** @param c a commit object from GitHub's REST API */
+export function classifyCommit(c) {
+  const message = c.commit.message ?? '';
+  const author = { name: c.commit.author?.name, email: c.commit.author?.email, login: c.author?.login };
+  const base = { sha: c.sha, tool: null, accountable: null };
+
+  if ((c.parents?.length ?? 0) > 1) return { ...base, kind: 'merge', evidence: 'More than one parent' };
+
+  const lines = trailers(message);
+  const humanCoAuthor = lines.some((t) =>
+    t.key === 'co-authored-by' && t.email && !matchAgent(t) && !/\[bot\]/i.test(t.name + t.email));
+
+  // Aider writes "Jane Doe (aider)": a person driving the tool, not an agent account.
+  const aiderDriver = /\(aider\)$/i.test(author.name ?? '');
+  const authorTool = matchAgent(author);
+  if (authorTool && !aiderDriver) {
+    return { ...base, kind: 'ai', tool: authorTool, accountable: humanCoAuthor, evidence: `Authored by ${authorTool}` };
+  }
+  if (c.author?.type === 'Bot' || /\[bot\]/i.test(`${author.name}${author.email}`)) {
+    return { ...base, kind: 'automation', evidence: 'Automation account' };
+  }
+
+  let tool = aiderDriver ? 'Aider' : null;
+  let evidence = tool && 'Author name declares Aider';
+  if (!tool) {
+    for (const t of lines) {
+      tool = matchAgent(t) ?? (t.key !== 'co-authored-by' ? t.name.slice(0, 40) : null);
+      if (tool) { evidence = `${t.key} trailer`; break; }
+    }
+  }
+  if (!tool) {
+    const footer = message.match(FOOTER);
+    if (footer) { tool = matchAgent({ name: footer[1] }) ?? footer[1]; evidence = 'Generated-with footer'; }
+  }
+  if (tool) return { ...base, kind: 'assisted', tool, accountable: Boolean(c.author?.login), evidence };
+
+  if (c.author?.login) return { ...base, kind: 'human', evidence: 'Linked account, no AI marker' };
+  return { ...base, kind: 'unknown', evidence: 'Author email is not linked to a GitHub account' };
+}
+
+export const isAi = (kind) => kind === 'ai' || kind === 'assisted';
+
+/** Assisted work counts half to each side. Returns null when nothing is attributable. */
+export function humanShare({ human = 0, assisted = 0, ai = 0 }) {
+  const total = human + assisted + ai;
+  return total ? (human + assisted / 2) / total : null;
+}

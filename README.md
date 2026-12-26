@@ -1,1 +1,119 @@
-# kobi-app
+# Kobi
+
+Kobi is a GitHub App that scores the human and AI contribution history of a repository and publishes the result as an embeddable badge. It is built for agentic safety, research integrity and knowledge work.
+
+- **Without installing anything:** paste a public repository URL to get a certificate page and badges.
+- **With the app installed:** Kobi also posts a check on every push and pull request, and fails the check when an AI commit edits files outside its permitted boundary.
+
+## Run it
+
+Requires Node 22 or later. There are no dependencies to install.
+
+```bash
+cp .env.example .env
+npm start
+```
+
+Open http://localhost:3000. Without a `GITHUB_TOKEN`, GitHub allows 60 requests an hour, which covers about four audits; set one for real use.
+
+```bash
+npm test
+```
+
+## Deploy
+
+Kobi is set up for Vercel: import the repository and deploy, with no build settings to change. Pushes to `main` go to production. Add these environment variables to the project, then redeploy:
+
+- `PUBLIC_URL`: the production address
+- `GITHUB_TOKEN`: see `.env.example`
+
+A `Dockerfile` is included for hosting it elsewhere.
+
+## Register the GitHub App
+
+Once Kobi has a public HTTPS address, run this on your own machine:
+
+```bash
+npm run register -- https://kobi.your-domain.com
+```
+
+Add an organisation name as a second argument to register it there. The script opens GitHub's manifest flow with the right settings and saves the credentials to `.env`. Add those values to the Vercel project's environment variables and redeploy.
+
+| Permission | Access | Why |
+|---|---|---|
+| Contents, Metadata | Read | Commit history and `.kobi/` files |
+| Pull requests | Read | Commits in a pull request |
+| Checks | Write | Posting results |
+
+Events: `push`, `pull_request`, `repository`, `check_run`.
+
+## Badges
+
+```markdown
+[![Kobi certificate](https://YOUR-KOBI/badge/OWNER/REPO.svg)](https://YOUR-KOBI/c/OWNER/REPO)
+```
+
+| Address | Result |
+|---|---|
+| `/badge/OWNER/REPO.svg` | Score and human share. Options: `?show=score`, `?show=human`, `?theme=dark` |
+| `/badge/OWNER/REPO/BENCHMARK.svg` | One benchmark: `attribution`, `provenance`, `citations`, `authorisation`, `disclosure`, `reproducibility`, `tamper`, `uncertainty` |
+| `/c/OWNER/REPO` | Certificate page |
+| `/api/audit/OWNER/REPO` | The same data as JSON |
+
+Results are cached for 10 minutes, and badge images for up to 5 more. A push refreshes the server that receives it, so on Vercel, where several can run at once, a badge can lag by up to 15 minutes.
+
+## How commits are attributed
+
+| Class | Evidence |
+|---|---|
+| Human | Linked GitHub account and no AI marker |
+| AI-assisted | Human author, with an AI `Co-authored-by`, `Assisted-by` or `Generated-by` trailer, or a "Generated with" footer. Counts half to each side |
+| AI agent | Authored by a known agent account, such as Claude, Copilot, Codex, Cursor or Devin |
+| Unattributed | Author email not linked to an account. Kobi abstains |
+
+Merge commits and automation such as Dependabot are left out of the split. Kobi reads the latest 300 commits, and line and file figures come from the latest 100 of those (100 and 10 without a token).
+
+## The score
+
+The score (0 to 10) rates how traceable a history is, **not how human it is**. Penalising AI use would reward hiding it.
+
+| Signal | Weight |
+|---|---|
+| Attributable authorship | 30 |
+| Accountable human on AI work | 25 |
+| Merged through pull requests | 25 |
+| Verified signatures | 10 |
+| Consistent records | 10 |
+
+A signal that does not apply is dropped and the rest are reweighted. 7 and above is *Certified*, 5 and above is *Needs review*, and lower is *Draft*. Short or poorly attributed histories are never certified, and get no score when under 20% of commits can be attributed.
+
+## Benchmarks
+
+Seven of the eight benchmarks need labelled ground truth that git history cannot supply. Add cases to `.kobi/evals.json` ([example](examples/evals.json)) and Kobi computes the metric. It does not accept ready-made scores, marks these badges *self-reported*, and shows *Not evaluated* when there are no cases.
+
+| Benchmark | Case fields | Metric |
+|---|---|---|
+| `contributionAttribution` | `expected`, `predicted` | Macro F1 |
+| `provenancePreservation` | `attributed`, `retained` | Retention rate |
+| `citationIntegrity` | `cited`, `supported`, `required` | Precision, recall |
+| `agentAuthorisation` | `edits`, `violations` | Violation rate |
+| `disclosureAccuracy` | `aiInvolved`, `disclosed` | F1 |
+| `researchReproducibility` | `reproduced` | Success rate |
+| `tamperAwareness` | `tampered`, `flagged` | Detection rate |
+| `epistemicUncertainty` | `probability`, `correct`, optional `abstained` | Brier score, selective accuracy |
+
+Agent authorisation is measured from real commits instead when the repository declares a boundary.
+
+## Repository settings
+
+Optional, in `.kobi/config.json` ([example](examples/config.json)):
+
+- `agents.allow`, `agents.deny`: globs for the files AI commits may edit. Agents can never edit `.kobi/config.json` itself. Pull requests are judged by the policy on their base branch.
+- `documents`: globs for the files listed on the certificate. Defaults to common document formats.
+- `publicBadge`: set to `true` to publish the certificate of a **private** repository. Until then it is reported as not found, and results appear only in GitHub checks.
+
+## Limits
+
+- Kobi reads declared evidence. Undisclosed AI use looks human, and commit authors and trailers can be forged, so the boundary check supports review and does not replace branch protection.
+- Changes made inside a merge commit are not checked against the boundary.
+- Rebase-merged pull requests leave no trace in the commit graph, so they do not count towards the pull request signal.
