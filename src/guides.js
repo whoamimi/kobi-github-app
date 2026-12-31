@@ -230,11 +230,13 @@ const SERVICES = [
   ['Certificates', 'Analyses a repository, signs the result and registers it', 'POST /v1/certificates'],
   ['Verification', 'Checks the signature, issuer, evidence, findings and revocation', 'GET /v1/certificates/ID/verification'],
   ['Provenance view', 'Evidence for each commit, declared research activities, and gaps', 'GET /v1/certificates/ID/provenance'],
+  ['PROV-DM export', 'A signed certificate and every statement about it, as PROV-JSON', 'GET /v1/certificates/ID/prov'],
   ['Supplement', 'Coverage, uncertainty and evidence for each file', 'GET /v1/certificates/ID/supplement'],
   ['Attestations', 'Lets a registered person or body say something about a certificate, commit or file', 'POST /v1/attestations'],
   ['Agent sessions', 'What an AI agent did in one session, signed by the person who answers for it', 'POST /v1/agent-sessions'],
   ['Evaluations', 'Formal proofs, reproduced files, citation records and assessments', 'POST /v1/evaluations'],
   ['Transparency', 'Proof that a certificate is in the log, and that the log has only grown', 'GET /v1/registry/proof'],
+  ['Registry log in PROV-DM', 'What was issued, added and revoked, as PROV-JSON', 'GET /v1/registry/prov'],
   ['Linked identities', 'Connects a GitHub account to an ORCID iD or an institution, by its owner', 'GET /v1/identities']
 ];
 
@@ -270,10 +272,21 @@ ${connected(coreUrl)}
 ${table('Services in Kobi Core', ['Service', 'What it does', 'Main address'], SERVICES.map(([a, b, d]) => [a, b, c(d)]))}
 <p>Certificates are <a href="https://github.com/in-toto/attestation">in-toto statements</a> in a <a href="https://github.com/secure-systems-lab/dsse">DSSE envelope</a>, signed with Ed25519. They hold account names, file names and commit identifiers, but no email addresses or commit messages.</p>
 <h2 id="prov">The provenance model</h2>
-<p>The export follows <a href="${PROV}">PROV-DM</a>, the W3C's data model for provenance, so that other tools can read it. Each part of Kobi's record has one place in the model:</p>
+<p>Both exports, this website's and Kobi Core's, follow <a href="${PROV}">PROV-DM</a>, the W3C's data model for provenance, so that other tools can read them. This is where each part of this website's record belongs in the model:</p>
 ${table('Kobi records in PROV-DM', ['In Kobi', 'In PROV-DM', 'Details'], MAPPING)}
-<p>Fields with the prefix ${c('kobi:')} are Kobi's own additions, which PROV-DM allows. The export names the GitHub accounts behind the commits, so it covers public repositories only. Get it with:</p>
+<p>Fields with the prefix ${c('kobi:')} are Kobi's own additions, which PROV-DM allows. This website's export names the GitHub accounts behind the commits, so it covers public repositories only. Get it with:</p>
 ${code(`curl ${publicUrl}/api/prov/OWNER/REPO`)}
+<h3>What Kobi Core adds</h3>
+<p>Kobi Core uses the same model for signed certificates, and also describes:</p>
+<ul>
+<li>the versions of each file, as ${prov('specializations', 'term-specialization')} of the file</li>
+<li>attestations, evaluations and agent sessions, each attributed to the person or body that signed it</li>
+<li>a linked ORCID iD, as an ${prov('alternate', 'term-alternate')} of the GitHub account</li>
+<li>revocation, as an ${prov('invalidation', 'term-Invalidation')}</li>
+<li>the registry's log, as a ${prov('collection', 'term-collection')} of entries</li>
+</ul>
+<p>It gives an account no PROV agent type, because its evidence does not say whether a person, an organisation or a program uses it. The registry refuses a certificate that has no valid form in PROV-DM.</p>
+${code(`curl ${coreUrl ?? 'https://YOUR-KOBI-CORE'}/v1/certificates/ID/prov`)}
 <h2>What it does not show</h2>
 <p>Kobi reads declared evidence. AI use that nobody recorded appears as human, and commit authors can be forged by anyone who can push. A valid signature shows that a record is unaltered, not that it is right.</p>`
 });

@@ -106,6 +106,8 @@ On Vercel, all servers share one cache, the [Runtime Cache](https://vercel.com/d
 
 `/api/prov` follows the W3C's [PROV-DM](https://www.w3.org/TR/prov-dm/). A commit is an entity, making it is an activity, and people and AI tools are agents. The history is a bundle, whose own provenance says that Kobi made it. `/services` lists the full mapping, and `src/prov.js` makes it.
 
+Kobi Core exports signed certificates and its registry's log in the same model, at `/v1/certificates/ID/prov` and `/v1/registry/prov`.
+
 ## How commits are attributed
 
 | Class | Evidence |
