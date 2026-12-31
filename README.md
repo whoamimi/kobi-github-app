@@ -169,4 +169,4 @@ A repository may contain the file `.kobi/config.json` ([example](examples/config
 
 ## Licence
 
-All rights reserved. The source code may be read but not copied, reused or hosted, as specified in [LICENSE](LICENSE). The deployment instructions above are intended for the owner and for parties with written permission. Use of the hosted app and display of its badges are permitted.
+All rights reserved. The source code may be read but not copied, reused or hosted, as specified in [LICENSE](LICENSE). The deployment instructions above are intended for the owner and for parties with written permission. Use of the hosted app, display of its badges, and use of the unmodified GitHub Action in any workflow are permitted.

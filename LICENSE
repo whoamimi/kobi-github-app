@@ -1,12 +1,12 @@
 Copyright (c) 2026 whoamimi (https://github.com/whoamimi). All rights reserved.
 
 This repository is public so that its source code can be read. It is not open
-source, and no licence to use it is granted.
+source, and no licence to use it is granted except as stated below.
 
-Without prior written permission from the copyright holder, you may not copy,
-modify, distribute, publish, sublicense, sell, host, deploy or create
-derivative works from any part of this repository, including its source code,
-documentation, designs and images.
+Except as stated below, you may not copy, modify, distribute, publish,
+sublicense, sell, host, deploy or create derivative works from any part of this
+repository, including its source code, documentation, designs and images,
+without prior written permission from the copyright holder.
 
 The following are allowed:
 
@@ -15,7 +15,16 @@ The following are allowed:
    further permission.
 2. Using the Kobi service and GitHub App that the copyright holder operates,
    and displaying the badges and certificates it issues.
-3. Anything that applicable law allows without permission.
+3. Running any version of the GitHub Action defined in action.yml, unmodified
+   and free of charge, by referring to this repository in a GitHub Actions
+   workflow, for example "uses: whoamimi/kobi-github-app@v0". This applies to
+   public and private repositories and to any purpose, including commercial
+   ones. It includes the copies that the workflow runner needs to make in order
+   to run the Action. It does not include publishing the Action elsewhere.
+4. Copying and adapting the example workflows, configuration files and badge
+   code in the documentation and in the examples folder, in order to use the
+   Action, the GitHub App or the Kobi service.
+5. Anything that applicable law allows without permission.
 
 Third-party packages that this software depends on are covered by their own
 licences.
