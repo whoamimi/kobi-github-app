@@ -15,7 +15,7 @@ const countsTable = (c) => [
   '| Human | AI-assisted | AI agent | Unattributed | Automation |', '|---|---|---|---|---|',
   `| ${c.human} | ${c.assisted} | ${c.ai} | ${c.unknown} | ${c.automation} |`].join('\n');
 
-export function repoCheck(r, publicUrl) {
+export function repoCheck(r, publicUrl, signed = null) {
   const benches = r.benchmarks.filter((b) => b.state === 'evaluated');
   return {
     conclusion: r.status === 'Certified' ? 'success' : 'neutral',
@@ -27,7 +27,8 @@ export function repoCheck(r, publicUrl) {
         countsTable(r.counts), '',
         '| Signal | Result |', '|---|---|',
         ...r.signals.map((s) => `| ${s.label} | ${s.value === null ? 'n/a' : percent(s.value)} (${s.detail}) |`), '',
-        `Confidence: ${r.confidence}. Certificate ${r.certificate}, issued at commit ${r.repo.head?.slice(0, 7) ?? 'none'}.`
+        `Confidence: ${r.confidence}. Certificate ${r.certificate}, issued at commit ${r.repo.head?.slice(0, 7) ?? 'none'}.`,
+        signed && `\nSigned certificate: [${signed.id}](${signed.url}). The signature shows that the record is unaltered, not that the content is correct.`
       ].filter((l) => l !== null && l !== false).join('\n'),
       ...(benches.length && {
         text: ['| Benchmark | Result | Cases |', '|---|---|---|',
@@ -81,8 +82,9 @@ const ignored = { result: 'ignored' };
 
 /**
  * Opens the checks an event calls for. When there are any, `finish` runs the audits and never rejects.
+ * @param certify optional, from core.js
  */
-export async function handleWebhook(event, payload, { gh, publicUrl, log = console }) {
+export async function handleWebhook(event, payload, { gh, publicUrl, log = console, certify }) {
   // Marketplace requires publishers to be notified of plan changes. Kobi is free, so a log entry is enough.
   if (event === 'marketplace_purchase') {
     log.info(`Marketplace plan ${payload.action}: ${payload.marketplace_purchase?.account?.login} (${payload.marketplace_purchase?.plan?.name})`);
@@ -120,7 +122,14 @@ export async function handleWebhook(event, payload, { gh, publicUrl, log = conso
     job.push && {
       // Check runs are visible only to people who can already read the repository.
       name: 'Kobi / provenance', sha: job.push, failed: 'neutral',
-      run: async () => repoCheck(await auditRepo(gh, { owner, repo, token, publicOnly: false }), publicUrl)
+      run: async () => {
+        const [report, signed] = await Promise.all([
+          auditRepo(gh, { owner, repo, token, publicOnly: false }),
+          // Certificates are public and permanent, so private repositories never get one from here.
+          payload.repository.private === false && certify ? certify(fullName) : null
+        ]);
+        return repoCheck(report, publicUrl, signed);
+      }
     }
   ].filter(Boolean);
   if (!checks.length) return ignored;

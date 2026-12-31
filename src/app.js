@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { auditRepo, NotFound } from './audit.js';
 import { benchmarkBadge, messageBadge, reportBadge } from './badge.js';
 import { createCache } from './cache.js';
+import { createCertifier } from './core.js';
 import { GitHub } from './github.js';
 import { certificatePage, landingPage, messagePage, privacyPage, supportPage } from './pages.js';
 import { handleWebhook, validSignature } from './webhooks.js';
@@ -35,6 +36,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     fetch
   });
   const installUrl = env.GITHUB_APP_SLUG ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new` : null;
+  const certify = createCertifier({ url: env.KOBI_CORE_URL, apiKey: env.KOBI_API_KEY, fetch, log });
   const cache = createCache({ shared: sharedCache, now, log });
   const inflight = new Map();
 
@@ -111,7 +113,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     // GitHub waits 10 seconds for a reply. Opening the check comes first, so a failure to do that still shows in
     // GitHub's delivery log, where it can be redelivered. The audit follows, and reports its own failure on the check.
     try {
-      const { result, finish } = await handleWebhook(req.headers.get('x-github-event'), payload, { gh, publicUrl: origin(req), log });
+      const { result, finish } = await handleWebhook(req.headers.get('x-github-event'), payload, { gh, publicUrl: origin(req), log, certify });
       if (finish) background(finish());
       return json({ result }, finish ? 202 : 200);
     } catch (e) {
@@ -138,7 +140,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
 
     if (path === '/') return html(landingPage({ installUrl }));
     if (path === '/support') return html(supportPage({ installUrl, email: env.SUPPORT_EMAIL }));
-    if (path === '/privacy') return html(privacyPage({ installUrl, email: env.SUPPORT_EMAIL }));
+    if (path === '/privacy') return html(privacyPage({ installUrl, email: env.SUPPORT_EMAIL, signs: Boolean(certify) }));
     if (path === '/healthz') return reply('ok', 'text/plain');
     if (assets[path]) return assets[path]();
     if (path === '/audit') {

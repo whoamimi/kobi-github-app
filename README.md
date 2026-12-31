@@ -53,6 +53,15 @@ Add an organisation name as a second argument to register it there. The script o
 
 Events: `push`, `pull_request`, `repository`, `check_run`.
 
+## Signed certificates
+
+Kobi can have each push to a public repository's default branch signed by [Kobi Core](https://github.com/whoamimi/kobi). The `Kobi / provenance` check then links to the certificate. Set two environment variables and redeploy:
+
+- `KOBI_CORE_URL`: the HTTPS address of your Kobi Core server
+- `KOBI_API_KEY`: a key made there with `kobi api-key create github-app --scope issue`
+
+Without them, nothing changes. When Kobi Core cannot be reached, the check completes without the link. Certificates are public and permanent, so private repositories are left out, and the privacy page says what is kept once this is on.
+
 ## Badges
 
 ```markdown
