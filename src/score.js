@@ -6,7 +6,7 @@ const NEEDS_REVIEW = 5;
 
 const ratio = (part, whole) => (whole ? part / whole : null);
 
-/** Commits that reached the branch through a pull request, judged from the commit graph. */
+/** Commits that reached the branch through a pull request, judged from the commit graph alone. Rebase merges leave no trace there. */
 export function viaPullRequest(commits) {
   const bySha = new Map(commits.map((c) => [c.sha, c]));
   const reach = (starts, stop = new Set()) => {
@@ -46,11 +46,11 @@ export function integrityFlags(commits) {
   return flags;
 }
 
-export function scoreHistory(commits, classified) {
+/** @param reviewed the SHAs of commits that arrived through a pull request */
+export function scoreHistory(commits, classified, reviewed = viaPullRequest(commits)) {
   const rows = commits.map((c, i) => ({ c, ...classified[i] })).filter((r) => r.kind !== 'merge' && r.kind !== 'automation');
   const known = rows.filter((r) => r.kind !== 'unknown');
   const withAi = known.filter((r) => r.kind !== 'human');
-  const reviewed = viaPullRequest(commits);
   const flags = integrityFlags(commits);
   const flagged = new Set(flags.map((f) => f.sha));
   const count = (test) => rows.filter(test).length;

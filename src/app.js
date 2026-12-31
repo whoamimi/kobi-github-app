@@ -1,14 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { auditRepo, NotFound } from './audit.js';
 import { benchmarkBadge, messageBadge, reportBadge } from './badge.js';
+import { createCache } from './cache.js';
 import { GitHub } from './github.js';
 import { certificatePage, landingPage, messagePage, privacyPage, supportPage } from './pages.js';
 import { handleWebhook, validSignature } from './webhooks.js';
 
 const FRESH = 10 * 60e3;
-const STALE = 24 * 3600e3;
 const MISSING = 60e3;
-const MAX_CACHE = 1000;
 const MAX_BODY = 25 * 1024 * 1024; // GitHub's own webhook limit
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -24,7 +23,11 @@ export function parseRepo(input) {
   return { owner, repo };
 }
 
-export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date.now(), log = console } = {}) {
+/**
+ * @param sharedCache a cache seen by every server, when there can be more than one. See cache.js
+ * @param background  keeps the server running until a promise settles, where the host would otherwise stop it
+ */
+export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date.now(), log = console, sharedCache, background = () => {} } = {}) {
   const gh = new GitHub({
     appId: env.GITHUB_APP_ID,
     privateKey: env.GITHUB_PRIVATE_KEY?.replace(/\\n/g, '\n'),
@@ -32,46 +35,45 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     fetch
   });
   const installUrl = env.GITHUB_APP_SLUG ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new` : null;
-  const cache = new Map();
+  const cache = createCache({ shared: sharedCache, now, log });
   const inflight = new Map();
 
   async function lookup({ owner, repo }) {
     const key = `${owner}/${repo}`.toLowerCase();
-    // The privacy policy promises reports are gone after a day. Entries are in age order.
-    for (const [k, { at }] of cache) {
-      if (now() - at < STALE) break;
-      cache.delete(k);
-    }
-    const hit = cache.get(key);
-    const age = hit ? now() - hit.at : Infinity;
-    if (hit && age < (hit.report ? FRESH : MISSING)) {
+    if (inflight.has(key)) return inflight.get(key);
+    const job = refresh(key, owner, repo);
+    inflight.set(key, job);
+    try { return await job; } finally { if (inflight.get(key) === job) inflight.delete(key); }
+  }
+
+  async function refresh(key, owner, repo) {
+    const hit = await cache.get(key);
+    if (hit && !hit.stale && now() - hit.at < (hit.report ? FRESH : MISSING)) {
       if (!hit.report) throw new NotFound();
       return hit.report;
     }
-    if (inflight.has(key)) return inflight.get(key);
     const entry = { report: null, at: now() };
-    const job = (async () => {
-      try {
-        const token = await gh.tokenFor(owner, repo);
-        entry.report = await auditRepo(gh, { owner, repo, token, now: new Date(now()) });
-      } catch (e) {
-        if (!(e instanceof NotFound)) {
-          // A GitHub outage or rate limit should not blank badges that worked an hour ago.
-          if (hit?.report && age < STALE) return hit.report;
-          throw e;
-        }
+    try {
+      const token = await gh.tokenFor(owner, repo);
+      entry.report = await auditRepo(gh, { owner, repo, token, now: new Date(now()) });
+    } catch (e) {
+      if (!(e instanceof NotFound)) {
+        // A GitHub outage or rate limit should not blank badges that worked an hour ago.
+        if (hit?.report) return hit.report;
+        throw e;
       }
-      // A webhook may have invalidated this key while the audit ran.
-      if (inflight.get(key) === job) {
-        cache.delete(key);
-        cache.set(key, entry);
-        if (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value);
-      }
-      if (!entry.report) throw new NotFound();
-      return entry.report;
-    })();
-    inflight.set(key, job);
-    try { return await job; } finally { if (inflight.get(key) === job) inflight.delete(key); }
+    }
+    // A push may have arrived, here or on another server, while the audit ran.
+    const current = await cache.get(key);
+    if (!(current?.at > entry.at)) await cache.set(key, entry);
+    if (!entry.report) throw new NotFound();
+    return entry.report;
+  }
+
+  /** Marks a report as out of date for every server, instead of deleting it, so that audits already running see it. */
+  function invalidate(key) {
+    inflight.delete(key);
+    return cache.set(key, { report: null, at: now(), stale: true });
   }
 
   const reply = (body, type, status = 200, headers = {}) => new Response(body, {
@@ -105,11 +107,13 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     let payload;
     try { payload = JSON.parse(body); } catch { return json({ error: 'expected a JSON payload' }, 400); }
     const name = payload.repository?.full_name?.toLowerCase();
-    if (name) { cache.delete(name); inflight.delete(name); }
-    // Finish before replying: serverless hosts stop work once the response is sent,
-    // and a failure then shows in GitHub's delivery log, where it can be redelivered.
+    if (name) await invalidate(name);
+    // GitHub waits 10 seconds for a reply. Opening the check comes first, so a failure to do that still shows in
+    // GitHub's delivery log, where it can be redelivered. The audit follows, and reports its own failure on the check.
     try {
-      return json({ result: await handleWebhook(req.headers.get('x-github-event'), payload, { gh, publicUrl: origin(req), log }) });
+      const { result, finish } = await handleWebhook(req.headers.get('x-github-event'), payload, { gh, publicUrl: origin(req), log });
+      if (finish) background(finish());
+      return json({ result }, finish ? 202 : 200);
     } catch (e) {
       log.error(e);
       return json({ error: 'processing failed' }, 500);

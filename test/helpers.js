@@ -14,7 +14,7 @@ export function commit({ sha = (++n).toString(16).padStart(40, '0'), message = '
 export const claude = (o) => commit({ login: 'claude', name: 'Claude', email: 'noreply@anthropic.com', ...o });
 
 /** A stand-in for api.github.com serving one repository, acme/notes. */
-export function fakeGitHub({ commits = [], files = {}, isPrivate = false, installed = false, pull = [], openPulls = [], fail = null, suspended = false } = {}) {
+export function fakeGitHub({ commits = [], files = {}, isPrivate = false, installed = false, pull = [], openPulls = [], closedPulls = [], pullsById = {}, fail = null, suspended = false } = {}) {
   const state = { calls: [], checks: [], commits, files, isPrivate, fail };
   const fetch = async (url, init) => {
     const { pathname, searchParams: q } = new URL(url);
@@ -30,15 +30,17 @@ export function fakeGitHub({ commits = [], files = {}, isPrivate = false, instal
       const at = (Number(q.get('page')) - 1) * 100;
       return json(state.commits.slice(at, at + 100));
     }
-    if (pathname === `${base}/pulls`) return json(openPulls.slice((Number(q.get('page')) - 1) * 100, Number(q.get('page')) * 100));
-    if (pathname === `${base}/pulls/5/commits`) return json(q.get('page') === '1' ? pull : []);
+    if (pathname === `${base}/pulls`) return json((q.get('state') === 'closed' ? closedPulls : openPulls).slice((Number(q.get('page')) - 1) * 100, Number(q.get('page')) * 100));
+    const listed = pathname.match(/^\/repos\/acme\/notes\/pulls\/(\d+)\/commits$/)?.[1];
+    if (listed) return json(q.get('page') === '1' ? pullsById[listed] ?? pull : []);
     if (pathname.startsWith(`${base}/commits/`)) return json([...state.commits, ...pull].find((c) => c.sha === pathname.split('/').at(-1)));
     if (pathname.startsWith(`${base}/contents/`)) {
       const key = `${pathname.slice(base.length + 10)}@${q.get('ref')}`;
       const body = state.files[key] ?? state.files[key.split('@')[0]];
       return body === undefined ? json({}, 404) : new Response(body);
     }
-    if (pathname === `${base}/check-runs`) { state.checks.push(JSON.parse(init.body)); return json({}, 201); }
+    if (pathname === `${base}/check-runs`) { state.checks.push(JSON.parse(init.body)); return json({ id: state.checks.length }, 201); }
+    if (pathname.startsWith(`${base}/check-runs/`)) { Object.assign(state.checks[pathname.split('/').at(-1) - 1], JSON.parse(init.body)); return json({}); }
     return json({}, 404);
   };
   return { fetch, state };

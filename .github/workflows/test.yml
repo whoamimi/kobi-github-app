@@ -25,4 +25,5 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
-      - run: npm test # there are no dependencies to install
+      - run: npm ci
+      - run: npm test
