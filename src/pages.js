@@ -120,7 +120,7 @@ export const supportPage = ({ installUrl, email }) => article({
 <p>Kobi reads commit authors and trailers such as <code>Co-authored-by</code>. AI use that nobody recorded appears as human, and commits whose email is not linked to a GitHub account are left unattributed.</p>
 <h3>A benchmark says "Not evaluated"</h3><p>Add labelled cases for it to <code>.kobi/evals.json</code>. Kobi never estimates a result.</p>
 <h3>A pull request check failed</h3>
-<p>An AI commit changed a file that the base branch's <code>.kobi/config.json</code> does not permit. The check lists the commits and files.</p>
+<p>An AI commit changed a file that the base branch's <code>.kobi/config.json</code> does not permit, or one of the two protected files in <code>.kobi/</code>. The check lists the commits and files. It also fails when the configuration is invalid, or when the pull request is too large to check in full.</p>
 <h3>How do I uninstall Kobi?</h3>
 <p>Open your GitHub settings, choose Applications, then Installed GitHub Apps, and select Configure next to Kobi. Uninstalling ends its access at once.</p>`
 });

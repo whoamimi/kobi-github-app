@@ -63,7 +63,8 @@ export class GitHub {
         const { id } = await this.request(`/repos/${owner}/${repo}/installation`, { token: this.appJwt() });
         return await this.installationToken(id);
       } catch (e) {
-        if (e.status !== 404) throw e;
+        // 404: not installed. 403: the installation is suspended, so treat it as not installed.
+        if (e.rateLimited || (e.status !== 404 && e.status !== 403)) throw e;
       }
     }
     return this.token || undefined;

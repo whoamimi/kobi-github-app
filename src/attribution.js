@@ -17,7 +17,12 @@ const AGENTS = [
   { tool: 'Devin', email: /devin-ai-integration\[bot\]@users\.noreply\.github\.com$/i, login: /^devin-ai-integration(\[bot\])?$/i, name: /^devin ai$/i },
   { tool: 'Jules', email: /google-labs-jules\[bot\]@users\.noreply\.github\.com$/i, login: /^google-labs-jules(\[bot\])?$/i },
   { tool: 'Gemini', email: /gemini-code-assist\[bot\]@users\.noreply\.github\.com$/i, login: /^gemini-(code-assist|cli)(\[bot\])?$/i, name: /^gemini (cli|code assist)$/i },
-  { tool: 'Aider', email: /@aider\.chat$/i, name: /^aider\b|\(aider\)$/i }
+  { tool: 'Aider', email: /@aider\.chat$/i, name: /^aider\b|\(aider\)$/i },
+  { tool: 'OpenCode', email: /^noreply@opencode\.ai$|(^|\+)opencode-agent(\[bot\])?@users\.noreply\.github\.com$/i, login: /^opencode-agent(\[bot\])?$/i, name: /^opencode( \(.+\))?$/i },
+  { tool: 'Windsurf', email: /^(cascade|noreply)@windsurf\.(ai|com)$|(^|\+)windsurf-bot\[bot\]@users\.noreply\.github\.com$/i, login: /^windsurf-bot(\[bot\])?$/i, name: /^windsurf( cascade)?$/i },
+  { tool: 'Amazon Q', email: /(^|\+)amazon-q-developer\[bot\]@users\.noreply\.github\.com$/i, login: /^amazon-q-developer(\[bot\])?$/i, name: /^amazon q( developer)?$/i },
+  // "Kiro" alone is also a person's name.
+  { tool: 'Kiro', email: /^(noreply@kiro\.dev|kiro@amazon\.com)$|(^|\+)kiro-agent(\[bot\])?@users\.noreply\.github\.com$/i, login: /^kiro-agent(\[bot\])?$/i, name: /^kiro agent$/i }
 ];
 
 const TRAILER = /^(co-authored-by|assisted-by|generated-by):\s*(.+?)\s*$/gim;
@@ -34,6 +39,10 @@ function trailers(message) {
     return { key: key.toLowerCase(), name: person ? person[1] : value, email: person ? person[2] : '' };
   });
 }
+
+/** People sign trailers with an email address. Tools are named without one, or with a no-reply or bot address. */
+const namesPerson = ({ name, email }) =>
+  email.includes('@') && !/^(no-?reply|ai|bot|agent)@/i.test(email) && !/\[bot\]/i.test(name + email);
 
 /** @param c a commit object from GitHub's REST API */
 export function classifyCommit(c) {
@@ -53,7 +62,12 @@ export function classifyCommit(c) {
   if (authorTool && !aiderDriver) {
     return { ...base, kind: 'ai', tool: authorTool, accountable: humanCoAuthor, evidence: `Authored by ${authorTool}` };
   }
+  const footer = message.match(FOOTER);
+  const footerTool = footer && (matchAgent({ name: footer[1] }) ?? footer[1]);
   if (c.author?.type === 'Bot' || /\[bot\]/i.test(`${author.name}${author.email}`)) {
+    // An agent run from a workflow commits as that workflow's bot, and only its trailer names the agent.
+    const botTool = lines.map(matchAgent).find(Boolean) ?? footerTool;
+    if (botTool) return { ...base, kind: 'ai', tool: botTool, accountable: humanCoAuthor, evidence: `Automation account declaring ${botTool}` };
     return { ...base, kind: 'automation', evidence: 'Automation account' };
   }
 
@@ -61,14 +75,11 @@ export function classifyCommit(c) {
   let evidence = tool && 'Author name declares Aider';
   if (!tool) {
     for (const t of lines) {
-      tool = matchAgent(t) ?? (t.key !== 'co-authored-by' ? t.name.slice(0, 40) : null);
+      tool = matchAgent(t) ?? (t.key !== 'co-authored-by' && !namesPerson(t) ? t.name.slice(0, 40) : null);
       if (tool) { evidence = `${t.key} trailer`; break; }
     }
   }
-  if (!tool) {
-    const footer = message.match(FOOTER);
-    if (footer) { tool = matchAgent({ name: footer[1] }) ?? footer[1]; evidence = 'Generated-with footer'; }
-  }
+  if (!tool && footerTool) { tool = footerTool; evidence = 'Generated-with footer'; }
   if (tool) return { ...base, kind: 'assisted', tool, accountable: Boolean(c.author?.login), evidence };
 
   if (c.author?.login) return { ...base, kind: 'human', evidence: 'Linked account, no AI marker' };

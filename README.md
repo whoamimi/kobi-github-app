@@ -72,8 +72,8 @@ Results are cached for 10 minutes, and badge images for up to 5 more. A push ref
 | Class | Evidence |
 |---|---|
 | Human | Linked GitHub account and no AI marker |
-| AI-assisted | Human author, with an AI `Co-authored-by`, `Assisted-by` or `Generated-by` trailer, or a "Generated with" footer. Counts half to each side |
-| AI agent | Authored by a known agent account, such as Claude, Copilot, Codex, Cursor or Devin |
+| AI-assisted | Human author, with an AI `Co-authored-by`, `Assisted-by` or `Generated-by` trailer, or a "Generated with" footer. An `Assisted-by` or `Generated-by` trailer with a person's email address does not count. Counts half to each side |
+| AI agent | Authored by a known agent account, such as Claude, Copilot, Codex, Cursor, Devin, OpenCode, Windsurf, Amazon Q or Kiro, or by a bot account whose commit names one |
 | Unattributed | Author email not linked to an account. Kobi abstains |
 
 Merge commits and automation such as Dependabot are left out of the split. Kobi reads the latest 300 commits, and line and file figures come from the latest 100 of those (100 and 10 without a token).
@@ -113,12 +113,13 @@ Agent authorisation is measured from real commits instead when the repository de
 
 Optional, in `.kobi/config.json` ([example](examples/config.json)):
 
-- `agents.allow`, `agents.deny`: globs for the files AI commits may edit. Agents can never edit `.kobi/config.json` itself. Pull requests are judged by the policy on their base branch.
+- `agents.allow`, `agents.deny`: globs for the files AI commits may edit. Once either is set, agents can never edit `.kobi/config.json` or `.kobi/evals.json`. Pull requests are judged by the current policy on their base branch, so re-run the check after changing it.
 - `documents`: globs for the files listed on the certificate. Defaults to common document formats.
 - `publicBadge`: set to `true` to publish the certificate of a **private** repository. Until then it is reported as not found, and results appear only in GitHub checks.
 
 ## Limits
 
 - Kobi reads declared evidence. Undisclosed AI use looks human, and commit authors and trailers can be forged, so the boundary check supports review and does not replace branch protection.
+- Where a boundary is declared, a pull request too large to check in full fails: over 100 AI commits, 250 commits in total, or 300 files in one AI commit.
 - Changes made inside a merge commit are not checked against the boundary.
 - Rebase-merged pull requests leave no trace in the commit graph, so they do not count towards the pull request signal.
