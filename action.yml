@@ -1,5 +1,5 @@
 name: Kobi contribution badge
-description: Adds Kobi certificate badges to a README, and can require a minimum traceability score.
+description: Writes Kobi certificate badges into a README file and optionally enforces a minimum traceability score.
 author: whoamimi
 
 branding:
@@ -8,35 +8,35 @@ branding:
 
 inputs:
   badges:
-    description: "Badges to show, separated by commas: full, score, human, or a benchmark such as citations."
+    description: "A comma-separated list of badges: full, score, human, or a benchmark such as citations."
     default: full
   readme:
-    description: File to write the badges to. Leave empty to write nothing.
+    description: The file to which badges are written. If empty, no file is written.
     default: README.md
   theme:
-    description: light or dark
+    description: The badge theme, light or dark.
     default: light
   repository:
-    description: owner/repo to show the badges of.
+    description: The repository described by the badges, in the form owner/repo.
     default: ${{ github.repository }}
   minimum-score:
-    description: Fail when the traceability score of the default branch, 0 to 10, is lower than this or missing.
+    description: The minimum traceability score of the default branch, from 0 to 10. The job fails if the score is lower or absent.
     default: ""
   service-url:
-    description: Address of the Kobi website.
+    description: The address of the Kobi website.
     default: https://kobi-github-app.vercel.app
 
 outputs:
   changed:
-    description: Whether the file was changed, true or false.
+    description: Indicates whether the file was changed, true or false.
   score:
-    description: Traceability score, 0 to 10. Empty when there is none.
+    description: The traceability score, from 0 to 10. Empty if no score exists.
   status:
-    description: Certified, Needs review, Draft or Not enough evidence. Empty when Kobi could not be reached.
+    description: Certified, Needs review, Draft or Not enough evidence. Empty if Kobi could not be reached.
   human-share:
-    description: Human share of the commits, 0 to 1. Empty when there is none.
+    description: The human share of the commits, from 0 to 1. Empty if no share exists.
   certificate:
-    description: Address of the certificate page.
+    description: The address of the certificate page.
 
 runs:
   using: node24

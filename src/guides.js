@@ -9,19 +9,22 @@ const PROV = 'https://www.w3.org/TR/prov-dm/';
 
 const code = (text) => `<div class="code"><pre tabindex="0"><code>${esc(text)}</code></pre><button class="copy" type="button" data-copy="${esc(text)}">Copy</button></div>`;
 const c = (text) => `<code>${esc(text)}</code>`;
-const note = (html) => `<p class="note-box">${html}</p>`;
+const note = (html) => `<p class="note-box"><b>NOTE:</b> ${html}</p>`;
+const STANDARD_TERMS = `<h3>Standard terms</h3>
+<p>The key words "shall", "should" and "may" in this document are to be interpreted as described in <a href="https://www.rfc-editor.org/info/bcp14">BCP 14</a>.</p>`;
 const connected = (coreUrl) => (coreUrl
-  ? `<p>This website signs certificates with the Kobi Core server at ${c(coreUrl)}.</p>`
-  : note('This website is not connected to a Kobi Core server yet, so it issues no signed certificates. Repository and benchmark badges work without one.'));
+  ? `<p>This website obtains signed certificates from the Kobi Core server at ${c(coreUrl)}.</p>`
+  : note('This website is not connected to a Kobi Core server and therefore issues no signed certificates. Repository badges and benchmark badges do not depend on one.'));
 
 export const badgesPage = ({ installUrl, publicUrl, coreUrl }) => article({
-  title: 'Badge lookup', installUrl, current: '/badges', wide: true,
-  description: 'Every Kobi certificate badge: its code, protocol family, what it looks like, the metrics it shows and how to read it.',
-  body: `<p class="lead">Every badge Kobi can issue, with a sample of each. The codes are Kobi's own: KR for repository badges, KB for benchmarks and KC for signed certificates.</p>
-<label class="filter" for="filter">Find a badge<input id="filter" type="search" placeholder="Code, name, family or metric" autocomplete="off" enterkeyhint="search"></label>
+  title: 'Badge lookup', installUrl, current: '/badges', wide: true, sections: true,
+  description: 'Reference for Kobi certificate badges: acronym, protocol family, preview, metrics displayed and interpretation.',
+  body: `<h2>Introduction</h2>
+<p class="lead">This document specifies the badges that Kobi issues. A badge is an image that presents one or more results of a certificate. Each badge is identified by an acronym defined by Kobi. The prefix KR denotes a repository badge, KB a benchmark badge and KC a signed certificate badge.</p>
+<label class="filter" for="filter">Find a badge<input id="filter" type="search" placeholder="Acronym, name, family or metric" autocomplete="off" enterkeyhint="search"></label>
 <p class="hint" id="filter-count" role="status"></p>
 ${CATALOGUE.map((g) => `<section class="group" id="${g.id}"><h2>${g.title}</h2><p>${g.about}</p>
-<p>Address: ${c(`${g.id === 'signed' ? coreUrl ?? 'https://YOUR-KOBI-CORE' : publicUrl}${g.address}`)}, followed by the ending shown under each preview.</p>
+<p>The address of a badge consists of ${c(`${g.id === 'signed' ? coreUrl ?? 'https://YOUR-KOBI-CORE' : publicUrl}${g.address}`)} followed by the suffix shown below its preview.</p>
 ${g.id === 'signed' ? connected(coreUrl) : ''}
 ${table(g.title, ['Acronym', 'Protocol family', 'Badge preview', 'Metrics displayed', 'Notes'], g.badges.map((b) => [
     `<span class="acronym">${b.code}</span><span class="name">${b.name}</span>`,
@@ -30,63 +33,71 @@ ${table(g.title, ['Acronym', 'Protocol family', 'Badge preview', 'Metrics displa
     b.metrics.length > 1 ? `<ul>${b.metrics.map((m) => `<li>${m}</li>`).join('')}</ul>` : b.metrics[0],
     b.notes
   ]))}</section>`).join('\n')}
-<h2>Options</h2>
-<p>Add ${c('theme=dark')} for a dark background, as in ${c('.svg?theme=dark')} or ${c('.svg?show=score&theme=dark')}. Badges that need review, are drafts or have no result keep their own colour.</p>
-<p><a href="/guides/github">How to add a badge to Markdown or a README</a></p>`
+<h2>Display options</h2>
+<p>The parameter ${c('theme=dark')} selects a dark background, for example ${c('.svg?theme=dark')} or ${c('.svg?show=score&theme=dark')}. It has no effect on badges with the status Needs review or Draft, or on badges without a result, because their colour denotes that status.</p>
+<p>The procedure for embedding a badge is described in <a href="/guides/github#markdown">GitHub App and Action</a>.</p>`
 });
 
 const GUIDES = [
-  ['/guides/github', 'focus', 'GitHub App and Action', 'Check every pull request, and put a badge in Markdown or a README.'],
-  ['/guides/wordpress', 'happy', 'WordPress plugin', 'Show how a post was made, or the certificate of a repository.'],
-  ['/badges', 'thinking', 'Badge lookup', 'What each badge looks like, and what it measures.'],
-  ['/services', 'idle', 'Provenance Services', 'What Kobi records and signs, its API, and the W3C PROV export.']
+  ['/guides/github', 'focus', 'GitHub App and Action', 'Installation of the app, and embedding of badges in Markdown documents and README files.'],
+  ['/guides/wordpress', 'happy', 'WordPress plugin', 'Disclosure of how a post was produced, and display of repository certificates.'],
+  ['/badges', 'thinking', 'Badge lookup', 'Appearance, metrics and interpretation of each badge.'],
+  ['/services', 'idle', 'Provenance Services', 'Records, signatures, programming interface and W3C PROV export.']
 ];
 
 export const guidesPage = ({ installUrl }) => article({
-  title: 'Guides', installUrl, current: '/guides', wide: true, description: 'How to use Kobi with GitHub and WordPress.',
-  body: `<ul class="cards">${GUIDES.map(([href, face, name, about]) => `<li><a class="card" href="${href}">${kobi(face)}<h3>${name}</h3><p>${about}</p></a></li>`).join('')}</ul>`
+  title: 'Guides', installUrl, current: '/guides', wide: true, description: 'Documentation for the use of Kobi with GitHub and WordPress.',
+  body: `<p class="lead">These guides describe the installation and use of Kobi with GitHub and WordPress.</p>
+<ul class="cards">${GUIDES.map(([href, face, name, about]) => `<li><a class="card" href="${href}">${kobi(face)}<h3>${name}</h3><p>${about}</p></a></li>`).join('')}</ul>`
 });
 
 export const wordpressGuide = ({ installUrl, publicUrl }) => article({
-  title: 'Use the WordPress plugin', installUrl, current: '/guides',
-  description: 'Install Kobi AI for WordPress, state how a post was made, and show repository badges.',
-  body: `<p class="lead">Kobi AI shows readers the record behind a post: how AI was used, its sources and its date. It can also show the certificate of a GitHub repository.</p>
-<p>You need WordPress 6.3 or later, PHP 7.4 or later, and an administrator account. No Kobi account or API key is needed.</p>
-<h2>Install it</h2>
+  title: 'WordPress plugin', installUrl, current: '/guides', sections: true,
+  description: 'Installation and configuration of Kobi AI for WordPress, disclosure of AI use in posts, and display of repository badges.',
+  body: `<h2>Introduction</h2>
+<h3>Overview</h3>
+<p>Readers of a post often have no information about how it was produced. Kobi AI for WordPress presents the record behind a post: the declared use of AI, the sources cited and the date. It can also present the certificate of a GitHub repository.</p>
+<h3>Scope</h3>
+<p>This document describes the installation, configuration and maintenance of the plugin. The badges that it displays are specified in the <a href="/badges">badge lookup</a>.</p>
+${STANDARD_TERMS}
+<h2>Requirements</h2>
+<p>The plugin requires WordPress 6.3 or later, PHP 7.4 or later, and an administrator account for installation. It does not require a Kobi account or an API key.</p>
+<h2>Installation</h2>
 <ol>
-<li><a href="${PLUGIN}/releases/latest/download/kobi-ai.zip">Download the plugin</a>. Keep the file zipped.</li>
-<li>In your WordPress dashboard, go to <b>Plugins &gt; Add New Plugin &gt; Upload Plugin</b>, choose the file, then select <b>Install Now</b> and <b>Activate</b>.</li>
-<li>Go to <b>Settings &gt; Kobi AI</b>, set <b>Show on all blog posts</b> to above or below the post, and save.</li>
+<li><a href="${PLUGIN}/releases/latest/download/kobi-ai.zip">Download the plugin</a>. The archive shall not be extracted.</li>
+<li>In the WordPress dashboard, open <b>Plugins &gt; Add New Plugin &gt; Upload Plugin</b>, choose the file, then select <b>Install Now</b> and <b>Activate</b>.</li>
+<li>Open <b>Settings &gt; Kobi AI</b>, set <b>Show on all blog posts</b> to above or below the post, and save.</li>
 </ol>
-<h2>State how a post was made</h2>
-<p>When you edit a post, choose its AI use in the <b>Kobi AI</b> panel of the post settings: none, assisted, or written by AI. If you do not say, the pill says so.</p>
-${table('Pill types', ['Pill type', 'Shows'], [
+<h2>Disclosure of AI use in a post</h2>
+<p>The author declares the use of AI in the <b>Kobi AI</b> panel of the post settings. The permitted values are none, assisted, and written by AI. If no value is declared, the pill states this.</p>
+${table('Pill types', ['Pill type', 'Information displayed'], [
     ['Certification (default)', '"Certified" or "Needs review", AI use and sources'],
     ['Facts', 'AI use, sources and date'],
-    ['AI use, sources, or date only', 'That one fact']
+    ['AI use, sources, or date only', 'The selected item only']
   ])}
-<p>A post is certified when its author has stated the AI use and it links to at least one source on another site. This is about the record, not about whether the post is accurate.</p>
-<p>The pill is drawn by your own site from the post itself, so there is no post number to look up and nothing is sent to Kobi.</p>
-<h2>Show a repository</h2>
-<p>Add the <b>Kobi Certificate</b> block to a post or page and enter a public repository, such as ${c('owner/repo')}. Where blocks are not available, use the shortcode:</p>
+<p>A post is certified when its author has declared the use of AI and the post links to at least one source on another website.</p>
+${note('Certification concerns the completeness of the record. It is not a statement about the accuracy of the post.')}
+<p>The pill is generated by the WordPress site from the post itself. No post identifier is required, and no data is sent to Kobi.</p>
+<h2>Display of a repository certificate</h2>
+<p>To display a certificate, add the <b>Kobi Certificate</b> block to a post or page and enter a public repository in the form ${c('owner/repo')}. Where blocks are not available, the following shortcode provides the same function:</p>
 ${code('[kobi_certificate repository="owner/repo" display="card" link="yes"]')}
-${table('Shortcode options', ['Option', 'Values'], [
-    [c('repository'), `${c('owner/repo')} or a github.com address. If left out, the one in Settings &gt; Kobi AI`],
+${table('Shortcode attributes', ['Attribute', 'Permitted values'], [
+    [c('repository'), `${c('owner/repo')} or a github.com address. If absent, the repository in Settings &gt; Kobi AI is used`],
     [c('display'), `${c('badge')} (default), ${c('card')}, or ${c('post')} for the reading pill`],
     [c('badge'), `${c('full')} (default), ${c('score')}, ${c('human')}, or a benchmark: ${BENCHMARKS.map((b) => c(b.id)).join(', ')}`],
     [c('pill'), `${c('certified')} (default), ${c('facts')}, ${c('ai')}, ${c('sources')} or ${c('date')}`],
     [c('theme'), `${c('light')} (default) or ${c('dark')}`],
-    [c('link'), `${c('yes')} to link to the full certificate. Default: ${c('no')}`]
+    [c('link'), `${c('yes')} to link to the full certificate, or ${c('no')} (default)`]
   ])}
-<p>For a private repository, install the <a href="/guides/github">GitHub App</a> and set ${c('"publicBadge": true')} in its ${c('.kobi/config.json')}.</p>
-<h2>Use a Kobi Core server</h2>
-<p>To get badges and certificates from your own server instead of ${c(publicUrl)}, add this to a small plugin or to the theme's ${c('functions.php')}:</p>
+<p>To display a private repository, the <a href="/guides/github">GitHub App</a> shall be installed on it and ${c('"publicBadge": true')} shall be set in its ${c('.kobi/config.json')}.</p>
+<h2>Use of a Kobi Core server</h2>
+<p>By default, badges and certificates are obtained from ${c(publicUrl)}. To obtain them from another server, add the following filter to a plugin or to the ${c('functions.php')} file of the theme:</p>
 ${code("add_filter( 'kobi_ai_service_url', fn() => 'https://kobi.example.com' );")}
-<h2>Update it</h2>
-<p>Download and upload the plugin again, and choose to replace the current version. Your settings are kept.</p>
-<h2>If nothing appears</h2>
-<p>Visitors see nothing when Kobi has no result. Sign in and open the page to see the reason. The first audit of a large repository can take a minute. After that, results refresh once an hour, or as you choose in the settings.</p>
-<p><a href="${PLUGIN}">Source code and full documentation</a></p>`
+<h2>Updates</h2>
+<p>To update the plugin, download the current version, upload it as described in the section on installation, and choose to replace the installed version. Settings are retained.</p>
+<h2>Troubleshooting</h2>
+<p>If Kobi has no result, nothing is displayed to visitors. The reason is displayed to signed-in users who open the page. The first audit of a large repository can take approximately one minute. Results are subsequently refreshed once an hour, or at the interval chosen in the settings.</p>
+<p>Source code and complete documentation are available in the <a href="${PLUGIN}">plugin repository</a>.</p>`
 });
 
 const WORKFLOW = `name: Kobi badge
@@ -143,23 +154,31 @@ const POLICY = `{
 `;
 
 export const githubGuide = ({ installUrl, publicUrl, coreUrl }) => article({
-  title: 'Use the GitHub App and Action', installUrl, current: '/guides',
-  description: 'Install the Kobi GitHub App, add a badge to Markdown or a README, and keep it up to date with a GitHub Action.',
-  body: `<p class="lead">A badge needs no installation. Install the app for checks on pull requests, and use the Action to put badges in your README for you.</p>
-<nav class="toc" aria-label="On this page"><a href="#app">The app</a><a href="#markdown">A badge in Markdown</a><a href="#readme">A badge in a README</a><a href="#action">The Action</a><a href="#updates">Updates</a></nav>
+  title: 'GitHub App and Action', installUrl, current: '/guides', sections: true,
+  description: 'Installation of the Kobi GitHub App, embedding of badges in Markdown and README files, and use of the GitHub Action.',
+  body: `<h2>Introduction</h2>
+<h3>Overview</h3>
+<p>Kobi can be used with GitHub in three ways. Badges present the certificate of a public repository and require no installation. The GitHub App adds checks to commits and pull requests. The GitHub Action writes badges into a README file.</p>
+<h3>Scope</h3>
+<p>This document describes the installation of the app, the construction of badge addresses, and the configuration of the Action. The meaning of each badge is specified in the <a href="/badges">badge lookup</a>.</p>
+${STANDARD_TERMS}
+<nav class="toc" aria-label="On this page"><a href="#app">GitHub App</a><a href="#markdown">Badges in Markdown</a><a href="#readme">Badges in a README</a><a href="#action">GitHub Action</a><a href="#updates">Versions and updates</a></nav>
 
-<h2 id="app">Install the app</h2>
+<h2 id="app">GitHub App</h2>
+<h3>Installation</h3>
 <ol>
-<li>${installUrl ? `<a href="${esc(installUrl)}">Install the app</a>` : 'Install the app'} and choose the repositories it may read.</li>
-<li>Kobi adds a <b>Kobi / provenance</b> check to the latest commit of up to five of them. The others get theirs on the next push to the default branch.</li>
-<li>Open a pull request to see <b>Kobi / agent boundary</b>. It fails when an AI commit changes a file you have not permitted.</li>
+<li>${installUrl ? `<a href="${esc(installUrl)}">Install the app</a>` : 'Install the app'} and select the repositories that it may read.</li>
+<li>Kobi adds a <b>Kobi / provenance</b> check to the latest commit of up to five of the selected repositories. Each remaining repository receives the check upon the next push to its default branch.</li>
+<li>Kobi adds a <b>Kobi / agent boundary</b> check to each pull request. The check fails if a commit attributed to AI modifies a file outside the permitted boundary.</li>
 </ol>
-<p>Say what agents may change in ${c('.kobi/config.json')}. All fields are optional:</p>
+<h3>Agent policy</h3>
+<p>The files that AI agents may modify are declared in ${c('.kobi/config.json')}. All fields are optional.</p>
 ${code(POLICY)}
-<p>The app reads code and pull requests, and writes only checks. It cannot change your files, which is why adding a badge is up to you or the Action.</p>
+<h3>Permissions</h3>
+<p>The app has read access to repository contents and pull requests, and write access to checks only. It cannot modify files. Badges are therefore added either manually or by the Action.</p>
 
-<h2 id="markdown">Add a badge to Markdown</h2>
-<p>Fill in your own details and copy the result. It works anywhere that shows Markdown images, such as a README, a blog post or documentation.</p>
+<h2 id="markdown">Badges in Markdown</h2>
+<p>The following form generates the code for a badge. The result may be used in any document that supports Markdown images, such as a README file, a blog post or technical documentation.</p>
 <form class="builder" id="builder" data-origin="${esc(publicUrl)}">
 <label>GitHub username or organisation<input name="owner" placeholder="OWNER" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="39"></label>
 <label>Repository<input name="repo" placeholder="REPO" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"></label>
@@ -169,124 +188,144 @@ ${code(POLICY)}
 <label class="wide">Format<select name="format"><option value="md">Markdown</option><option value="html">HTML</option></select></label>
 </form>
 <div class="preview" id="builder-preview"><img src="/badges/KR-FR.svg" alt="Badge preview" height="65"></div>
-<p class="hint" id="builder-hint">This is a sample. Enter a repository to see its own badge.</p>
+<p class="hint" id="builder-hint">Sample badge. Enter a repository to display its own badge.</p>
 <div class="code"><pre tabindex="0"><code id="builder-code">${esc(`[![Kobi certificate](${publicUrl}/badge/OWNER/REPO.svg)](${publicUrl}/c/OWNER/REPO)`)}</code></pre><button class="copy" type="button" data-copy-from="builder-code">Copy</button></div>
-<h3>What goes in the address</h3>
-${table('Parts of a badge address', ['Part', 'What to put there', 'Where to find it'], [
-    [c('OWNER'), 'Your GitHub username or organisation', `The first part of the repository's address, after ${c('github.com/')}`],
-    [c('REPO'), 'The repository', 'The second part'],
-    [c('?file=PATH'), 'One post, paper or other file in the repository', `Its path, such as ${c('posts/my-post.md')}. It must be among the files on the certificate; ${c('documents')} in ${c('.kobi/config.json')} chooses them`],
-    [c('ID'), 'One signed certificate', `The number that starts with ${c('KOBI-')}, in the Kobi / provenance check`]
+<h3>Components of a badge address</h3>
+${table('Components of a badge address', ['Component', 'Meaning', 'Source'], [
+    [c('OWNER'), 'The GitHub username or organisation that owns the repository', `The first component of the repository address after ${c('github.com/')}`],
+    [c('REPO'), 'The name of the repository', 'The second component of the repository address'],
+    [c('?file=PATH'), 'A post, paper or other file in the repository', `The path of the file, for example ${c('posts/my-post.md')}. The file shall be listed on the certificate. The field ${c('documents')} in ${c('.kobi/config.json')} determines the files listed`],
+    [c('ID'), 'A signed certificate', `The certificate number, which begins with ${c('KOBI-')}, in the Kobi / provenance check`]
   ])}
-<p>GitHub is the only platform Kobi reads histories from, so posts are named by their file in a repository. Posts in WordPress use the <a href="/guides/wordpress">plugin</a> instead.</p>
-<h3>One post</h3>
+${note('GitHub is the only platform from which Kobi reads histories. A post is therefore identified by the path of its file in a repository. Posts in WordPress are described by the <a href="/guides/wordpress">WordPress plugin</a>.')}
+<h3>Badge for a single file</h3>
 ${code(`[![Kobi file record](${publicUrl}/badge/OWNER/REPO.svg?file=posts%2Fmy-post.md)](${publicUrl}/c/OWNER/REPO)`)}
-<h3>One signed certificate</h3>
-<p>This badge stays with the certified commit, while the ones above follow the default branch.</p>
+<h3>Badge for a signed certificate</h3>
+<p>This badge refers to the certified commit and does not change with later commits. The badges described above refer to the current state of the default branch.</p>
 ${code(`[![Kobi certificate](${coreUrl ?? 'https://YOUR-KOBI-CORE'}/v1/certificates/ID/badge.svg)](${coreUrl ?? 'https://YOUR-KOBI-CORE'}/v1/certificates/ID/report.html)`)}
 ${coreUrl ? '' : connected(null)}
 
-<h2 id="readme">Add a badge to a README</h2>
+<h2 id="readme">Badges in a README</h2>
 <ol>
-<li>On GitHub, open your repository's ${c('README.md')} and select the pencil to edit it.</li>
-<li>Paste the Markdown from above on the line below the title.</li>
-<li>Select <b>Preview</b> to check it, then <b>Commit changes</b>.</li>
+<li>On GitHub, open the ${c('README.md')} file of the repository and select the pencil icon to edit it.</li>
+<li>Insert the generated Markdown on the line below the title.</li>
+<li>Select <b>Preview</b> to verify the result, then <b>Commit changes</b>.</li>
 </ol>
-<p>It then looks like this:</p>
+<p>The following example shows a README file that contains a badge:</p>
 ${code(`# My project
 
 [![Kobi certificate](${publicUrl}/badge/OWNER/REPO.svg)](${publicUrl}/c/OWNER/REPO)
 
 What the project does.
 `)}
-<p>The image updates by itself. GitHub keeps a copy for a few minutes, so a change can take about 10 minutes to show with the app installed, and up to 20 without.</p>
+<p>The badge image is updated automatically. GitHub caches images for several minutes. A change can therefore take approximately 10 minutes to appear if the app is installed, and up to 20 minutes otherwise.</p>
 
-<h2 id="action">Let the Action do it</h2>
-<p>The Action writes the badges into your README between two markers, and leaves everything else as it is. Save this as ${c('.github/workflows/kobi-badge.yml')}:</p>
+<h2 id="action">GitHub Action</h2>
+<p>The Action writes badges between two markers in a README file and does not modify any other content. To use it, save the following workflow as ${c('.github/workflows/kobi-badge.yml')}:</p>
 ${code(WORKFLOW)}
-<p>It opens a pull request with the badges. For that, allow it once: <b>Settings &gt; Actions &gt; General &gt; Allow GitHub Actions to create and approve pull requests</b>.</p>
-<p>To choose the place, add the markers yourself. Without them, the Action puts them under the first title.</p>
+<p>The workflow opens a pull request that contains the badges. This requires the following repository setting: <b>Settings &gt; Actions &gt; General &gt; Allow GitHub Actions to create and approve pull requests</b>.</p>
+<h3>Placement</h3>
+<p>The position of the badges may be specified by inserting the following markers. If the markers are absent, the Action inserts them below the first title.</p>
 ${code('<!-- kobi:start -->\n<!-- kobi:end -->')}
-${table('Inputs of the Action', ['Input', 'What it does'], [
-    [c('badges'), `Badges to show, separated by commas: ${c('full')} (default), ${c('score')}, ${c('human')} or a benchmark, such as ${c('citations')}`],
-    [c('readme'), `File to write to. Default: ${c('README.md')}. Leave empty to write nothing`],
+<h3>Inputs and outputs</h3>
+${table('Inputs of the Action', ['Input', 'Description'], [
+    [c('badges'), `A comma-separated list of badges: ${c('full')} (default), ${c('score')}, ${c('human')} or a benchmark, for example ${c('citations')}`],
+    [c('readme'), `The file to which badges are written. The default is ${c('README.md')}. If empty, no file is written`],
     [c('theme'), `${c('light')} (default) or ${c('dark')}`],
-    [c('repository'), 'Default: the repository the workflow runs in'],
-    [c('minimum-score'), 'Fails the job when the traceability score of the default branch is lower, or there is none. Default: no minimum'],
-    [c('service-url'), `Default: ${c('https://kobi-github-app.vercel.app')}`]
+    [c('repository'), 'The repository described by the badges. The default is the repository in which the workflow runs'],
+    [c('minimum-score'), 'The minimum traceability score of the default branch. The job fails if the score is lower or absent. By default, no minimum applies'],
+    [c('service-url'), `The address of the Kobi website. The default is ${c('https://kobi-github-app.vercel.app')}`]
   ])}
-<p>Outputs: ${['changed', 'score', 'status', 'human-share', 'certificate'].map(c).join(', ')}. The score can be up to 10 minutes old. It describes the default branch, not the pull request that a workflow runs on.</p>
+<p>The outputs are ${['changed', 'score', 'status', 'human-share', 'certificate'].map(c).join(', ')}.</p>
+${note('The score describes the default branch, not the pull request on which a workflow runs. It can be up to 10 minutes old.')}
 
-<h2 id="updates">Stay up to date</h2>
+<h2 id="updates">Versions and updates</h2>
 <ul>
-<li><b>The app</b> runs on Kobi's server. Every repository uses the current version from the moment it is installed, so there is nothing to update. If a new version needs more access, GitHub asks you first.</li>
-<li><b>The Action</b> is a version you choose. ${c('@v0')} moves with each release, so you get updates without doing anything.</li>
-<li><b>For a fixed version</b>, use the full commit ID of a release in place of ${c('v0')}, and let Dependabot propose updates. Save this as ${c('.github/dependabot.yml')}:</li>
+<li><b>GitHub App.</b> The app runs on a server operated by Kobi. All installations use the deployed version, and no update is required in a repository. If a later version requires additional permissions, GitHub requests approval from the account owner.</li>
+<li><b>GitHub Action.</b> The version is selected in the workflow. The tag ${c('v0')} refers to the latest release of that major version and moves with each release.</li>
+<li><b>Fixed versions.</b> To use a fixed version, replace ${c('v0')} with the full commit identifier of a release. Dependabot can propose updates to it if the following is saved as ${c('.github/dependabot.yml')}:</li>
 </ul>
 ${code(DEPENDABOT)}`
 });
 
 const SERVICES = [
-  ['Certificates', 'Analyses a repository, signs the result and registers it', 'POST /v1/certificates'],
-  ['Verification', 'Checks the signature, issuer, evidence, findings and revocation', 'GET /v1/certificates/ID/verification'],
-  ['Provenance view', 'Evidence for each commit, declared research activities, and gaps', 'GET /v1/certificates/ID/provenance'],
-  ['PROV-DM export', 'A signed certificate and every statement about it, as PROV-JSON', 'GET /v1/certificates/ID/prov'],
-  ['Supplement', 'Coverage, uncertainty and evidence for each file', 'GET /v1/certificates/ID/supplement'],
-  ['Attestations', 'Lets a registered person or body say something about a certificate, commit or file', 'POST /v1/attestations'],
-  ['Agent sessions', 'What an AI agent did in one session, signed by the person who answers for it', 'POST /v1/agent-sessions'],
-  ['Evaluations', 'Formal proofs, reproduced files, citation records and assessments', 'POST /v1/evaluations'],
-  ['Transparency', 'Proof that a certificate is in the log, and that the log has only grown', 'GET /v1/registry/proof'],
-  ['Registry log in PROV-DM', 'What was issued, added and revoked, as PROV-JSON', 'GET /v1/registry/prov'],
-  ['Linked identities', 'Connects a GitHub account to an ORCID iD or an institution, by its owner', 'GET /v1/identities']
+  ['Certificates', 'Analyses a repository, then signs and registers the result', 'POST /v1/certificates'],
+  ['Verification', 'Validates the signature, issuer, evidence, findings and revocation status', 'GET /v1/certificates/ID/verification'],
+  ['Provenance view', 'Presents the evidence for each commit, declared research activities, and gaps in the record', 'GET /v1/certificates/ID/provenance'],
+  ['PROV-DM export', 'Expresses a signed certificate and the statements about it as PROV-JSON', 'GET /v1/certificates/ID/prov'],
+  ['Supplement', 'Reports coverage, uncertainty and the evidence for each file', 'GET /v1/certificates/ID/supplement'],
+  ['Attestations', 'Records a statement by a registered person or body about a certificate, commit or file', 'POST /v1/attestations'],
+  ['Agent sessions', 'Records the actions of an AI agent in one session, signed by the person accountable for it', 'POST /v1/agent-sessions'],
+  ['Evaluations', 'Records formal proofs, reproduced files, citation records and assessments', 'POST /v1/evaluations'],
+  ['Transparency', 'Proves that a certificate is in the log and that the log is append-only', 'GET /v1/registry/proof'],
+  ['Registry log in PROV-DM', 'Expresses issued, added and revoked records as PROV-JSON', 'GET /v1/registry/prov'],
+  ['Linked identities', 'Associates a GitHub account with an ORCID iD or an institution, at the request of its owner', 'GET /v1/identities']
 ];
 
 const prov = (name, anchor) => `<a href="${PROV}#${anchor}">${name}</a>`;
 const MAPPING = [
-  ['Commit', prov('Entity', 'term-entity'), 'The state of the repository after it'],
-  ['Making a commit', prov('Activity', 'term-Activity'), 'With the kind of contribution and the evidence for it'],
-  ['Person, AI tool, Kobi', prov('Agent', 'term-agent'), `${c('prov:Person')} or ${c('prov:SoftwareAgent')}. Unattributed commits name no agent`],
-  ['Certificate', prov('Bundle', 'term-bundle-entity'), 'The history it describes, as an entity with its own provenance'],
-  ['Audit', prov('Activity', 'term-Activity'), `Follows the attribution method, a ${prov('Plan', 'concept-plan')}`],
-  ['How a commit came about', prov('Generation', 'term-Generation'), c('wasGeneratedBy')],
-  ['Parent commit', `${prov('Usage', 'term-Usage')} and ${prov('Derivation', 'term-Derivation')}`, `${c('used')}, and ${c('wasDerivedFrom')} as a revision`],
-  ['Who took part', prov('Association', 'term-Association'), c('wasAssociatedWith')],
+  ['Commit', prov('Entity', 'term-entity'), 'The state of the repository after the commit'],
+  ['Making a commit', prov('Activity', 'term-Activity'), 'Carries the kind of contribution and the evidence for it'],
+  ['Person, AI tool, Kobi', prov('Agent', 'term-agent'), `${c('prov:Person')} or ${c('prov:SoftwareAgent')}. An unattributed commit has no agent`],
+  ['Certificate', prov('Bundle', 'term-bundle-entity'), 'Contains the history described, and is itself an entity with its own provenance'],
+  ['Audit', prov('Activity', 'term-Activity'), `Associated with the attribution method, which is a ${prov('Plan', 'concept-plan')}`],
+  ['Origin of a commit', prov('Generation', 'term-Generation'), c('wasGeneratedBy')],
+  ['Parent commit', `${prov('Usage', 'term-Usage')} and ${prov('Derivation', 'term-Derivation')}`, `${c('used')}, and ${c('wasDerivedFrom')} with the type of a revision`],
+  ['Participation in a commit', prov('Association', 'term-Association'), c('wasAssociatedWith')],
   ['AI tool used by a person', prov('Delegation', 'term-delegation'), `${c('actedOnBehalfOf')} the person`],
   ['Issuer', prov('Attribution', 'term-attribution'), `The certificate ${c('wasAttributedTo')} Kobi`]
 ];
 
 export const servicesPage = ({ installUrl, publicUrl, coreUrl }) => article({
-  title: 'Kobi Provenance Services', installUrl, current: '/services', wide: true,
-  description: 'What Kobi records, signs and verifies about human and AI contributions, its API, and its W3C PROV-DM export.',
-  body: `<p class="lead">Kobi records who and what contributed to a work, and lets anyone check that record later. This website reads repositories. Kobi Core signs certificates and keeps the registry.</p>
-<h2>On this website</h2>
-<p>Open to anyone, for any public repository. No key needed.</p>
-${table('Services on this website', ['Service', 'What it gives', 'Address'], [
-    ['Certificate page', 'Score, human and AI split, files and flags', c('/c/OWNER/REPO')],
-    ['Badges', `Images for a README or a post. See the <a href="/badges">badge lookup</a>`, c('/badge/OWNER/REPO.svg')],
-    ['Report', 'The same results as JSON', c('/api/audit/OWNER/REPO')],
+  title: 'Kobi Provenance Services', installUrl, current: '/services', wide: true, sections: true,
+  description: 'The records that Kobi produces, signs and verifies, the Kobi Core API, and the mapping to W3C PROV-DM.',
+  body: `<h2>Introduction</h2>
+<h3>Overview</h3>
+<p>Works are increasingly produced by people in combination with AI systems. The history of a repository records the changes to a work, but does not by itself establish who or what contributed them, or how complete that record is.</p>
+<p>Kobi Provenance Services address this by recording the contributions of people and AI systems to a work, and by enabling any party to verify the record. This website analyses repositories. Kobi Core signs certificates and maintains the registry.</p>
+<h3>Scope</h3>
+<p>This document describes the services available on this website and in Kobi Core, and the mapping of their records to the W3C provenance data model. It does not assess whether the content of a work is correct.</p>
+<h2>Glossary</h2>
+<dl class="terms">
+<dt>Certificate</dt><dd>A record of the contribution history of a repository at a given commit. A certificate is signed only if Kobi Core issues it.</dd>
+<dt>Declared evidence</dt><dd>Information about authorship that is present in the history of a repository, such as commit authors, co-author trailers and signatures.</dd>
+<dt>Traceability score</dt><dd>A value from 0 to 10 that expresses how completely contributions can be traced. It does not measure the proportion of human work.</dd>
+<dt>Attestation</dt><dd>A signed statement by a registered person or body about a certificate, a commit or a file.</dd>
+<dt>Registry</dt><dd>The append-only log in which Kobi Core records certificates, statements and revocations.</dd>
+</dl>
+<h2>Services on this website</h2>
+<p>The following services are available for any public repository. No API key is required.</p>
+${table('Services on this website', ['Service', 'Description', 'Address'], [
+    ['Certificate page', 'Score, human and AI contribution, files and flags', c('/c/OWNER/REPO')],
+    ['Badges', `Images for README files and posts, as specified in the <a href="/badges">badge lookup</a>`, c('/badge/OWNER/REPO.svg')],
+    ['Report', 'The content of the certificate page as JSON', c('/api/audit/OWNER/REPO')],
     ['Provenance export', 'The commit history in the W3C PROV data model, as PROV-JSON', c('/api/prov/OWNER/REPO')]
   ])}
-<h2>In Kobi Core</h2>
+<h2>Services in Kobi Core</h2>
 ${connected(coreUrl)}
-<p>Reading and verifying are open. Requests that change something need an API key.</p>
-${table('Services in Kobi Core', ['Service', 'What it does', 'Main address'], SERVICES.map(([a, b, d]) => [a, b, c(d)]))}
-<p>Certificates are <a href="https://github.com/in-toto/attestation">in-toto statements</a> in a <a href="https://github.com/secure-systems-lab/dsse">DSSE envelope</a>, signed with Ed25519. They hold account names, file names and commit identifiers, but no email addresses or commit messages.</p>
-<h2 id="prov">The provenance model</h2>
-<p>Both exports, this website's and Kobi Core's, follow <a href="${PROV}">PROV-DM</a>, the W3C's data model for provenance, so that other tools can read them. This is where each part of this website's record belongs in the model:</p>
-${table('Kobi records in PROV-DM', ['In Kobi', 'In PROV-DM', 'Details'], MAPPING)}
-<p>Fields with the prefix ${c('kobi:')} are Kobi's own additions, which PROV-DM allows. This website's export names the GitHub accounts behind the commits, so it covers public repositories only. Get it with:</p>
+<p>Reading and verification are open to any party. Requests that create or modify records require an API key.</p>
+${table('Services in Kobi Core', ['Service', 'Description', 'Principal address'], SERVICES.map(([a, b, d]) => [a, b, c(d)]))}
+<p>A signed certificate is an <a href="https://github.com/in-toto/attestation">in-toto statement</a> in a <a href="https://github.com/secure-systems-lab/dsse">DSSE envelope</a>, signed with Ed25519. It contains account names, file names and commit identifiers. It does not contain email addresses or commit messages.</p>
+<h2 id="prov">Provenance data model</h2>
+<p>The exports of this website and of Kobi Core conform to <a href="${PROV}">PROV-DM</a>, the W3C data model for provenance, and can be processed by other tools that support it. The following table specifies how the records of this website map to that model.</p>
+${table('Mapping of Kobi records to PROV-DM', ['Kobi record', 'PROV-DM concept', 'Details'], MAPPING)}
+<p>Attributes with the prefix ${c('kobi:')} are extensions defined by Kobi, as PROV-DM permits. The export of this website contains the GitHub account names associated with commits and is therefore available for public repositories only. The following command retrieves it:</p>
 ${code(`curl ${publicUrl}/api/prov/OWNER/REPO`)}
-<h3>What Kobi Core adds</h3>
-<p>Kobi Core uses the same model for signed certificates, and also describes:</p>
+<h3>Additional records in Kobi Core</h3>
+<p>Kobi Core applies the same model to signed certificates. It additionally describes the following:</p>
 <ul>
 <li>the versions of each file, as ${prov('specializations', 'term-specialization')} of the file</li>
 <li>attestations, evaluations and agent sessions, each attributed to the person or body that signed it</li>
 <li>a linked ORCID iD, as an ${prov('alternate', 'term-alternate')} of the GitHub account</li>
 <li>revocation, as an ${prov('invalidation', 'term-Invalidation')}</li>
-<li>the registry's log, as a ${prov('collection', 'term-collection')} of entries</li>
+<li>the log of the registry, as a ${prov('collection', 'term-collection')} of entries</li>
 </ul>
-<p>It gives an account no PROV agent type, because its evidence does not say whether a person, an organisation or a program uses it. The registry refuses a certificate that has no valid form in PROV-DM.</p>
+<p>Kobi Core assigns no PROV agent type to a GitHub account, because the evidence does not establish whether a person, an organisation or a program uses it. The registry rejects a certificate that has no valid form in PROV-DM. The following command retrieves the export of a certificate:</p>
 ${code(`curl ${coreUrl ?? 'https://YOUR-KOBI-CORE'}/v1/certificates/ID/prov`)}
-<h2>What it does not show</h2>
-<p>Kobi reads declared evidence. AI use that nobody recorded appears as human, and commit authors can be forged by anyone who can push. A valid signature shows that a record is unaltered, not that it is right.</p>`
+<h2>Limitations</h2>
+<ul>
+<li>Kobi evaluates declared evidence. AI use that is not declared is reported as human.</li>
+<li>Any party with push access to a repository can forge the author of a commit.</li>
+<li>A valid signature demonstrates that a record has not been altered. It does not demonstrate that the content is correct.</li>
+</ul>`
 });

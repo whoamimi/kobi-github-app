@@ -97,7 +97,7 @@ if (builder) {
     const { name, tail } = details();
     const src = name ? `/badge/${name}${tail}` : '/badges/KR-FR.svg';
     if (image.getAttribute('src') !== src) image.src = src;
-    $('builder-hint').textContent = name ? `Badge of ${name}. The first one can take a minute.` : 'This is a sample. Enter a repository to see its own badge.';
+    $('builder-hint').textContent = name ? `Badge of ${name}. The first badge can take approximately one minute.` : 'Sample badge. Enter a repository to display its own badge.';
   };
   builder.addEventListener('input', write);
   builder.addEventListener('change', () => { write(); preview(); });

@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "license": "UNLICENSED",
-  "description": "GitHub App that scores and badges the human / AI contribution history of a repository.",
+  "description": "GitHub App that evaluates and certifies the human and AI contribution history of a repository.",
   "type": "module",
   "engines": {
     "node": ">=22"

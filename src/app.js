@@ -93,10 +93,10 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
   const json = (body, status = 200) => reply(JSON.stringify(body), 'application/json', status, { 'cache-control': 'no-cache', 'access-control-allow-origin': '*' });
 
   function explain(e) {
-    if (e instanceof NotFound) return { status: 404, title: 'Repository not found', body: 'It may be private, renamed or misspelt. Private repositories need the GitHub App and an opt-in.' };
-    if (e.rateLimited) return { status: 503, title: 'GitHub rate limit reached', body: 'Kobi has used its GitHub allowance for now. Please try again later.' };
+    if (e instanceof NotFound) return { status: 404, title: 'Repository not found', body: 'The repository may be private, renamed or misspelt. A private repository requires the GitHub App and an explicit opt-in.' };
+    if (e.rateLimited) return { status: 503, title: 'GitHub rate limit reached', body: 'Kobi has reached the request limit set by GitHub. The request may be repeated later.' };
     log.error(e);
-    return { status: 502, title: 'Audit unavailable', body: 'GitHub did not return a usable answer. Please try again shortly.' };
+    return { status: 502, title: 'Audit unavailable', body: 'GitHub did not return a valid response. The request may be repeated shortly.' };
   }
 
   async function webhook(req) {
@@ -154,7 +154,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     if (path === '/audit') {
       const input = url.searchParams.get('repo') ?? '';
       const r = parseRepo(input);
-      if (!r) return html(landingPage({ installUrl, input, error: 'Enter a GitHub repository, such as github.com/owner/repo.' }), 400);
+      if (!r) return html(landingPage({ installUrl, input, error: 'Enter the address of a GitHub repository, for example github.com/owner/repo.' }), 400);
       return new Response(null, { status: 303, headers: { location: `/c/${r.owner}/${r.repo}` } });
     }
 
@@ -210,6 +210,6 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
         return json({ error: title }, status);
       }
     }
-    return html(messagePage({ title: 'Page not found', body: 'There is nothing at this address.', installUrl }), 404);
+    return html(messagePage({ title: 'Page not found', body: 'No page exists at this address.', installUrl }), 404);
   };
 }

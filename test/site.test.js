@@ -30,6 +30,14 @@ test('every page is served, and its links and images lead somewhere', async () =
   assert.equal((await get(app, '/badges/nope.svg')).status, 404);
 });
 
+test('sections and tables are numbered in order', async () => {
+  const body = await text(createApp(), '/services');
+  const heads = [...body.matchAll(/<h([23])[^>]*>([\d.]+)\. /g)].map((m) => m[2]);
+  assert.deepEqual(heads.slice(0, 4), ['1', '1.1', '1.2', '2']);
+  assert.equal(heads.length, body.match(/<h[23]/g).length);
+  assert.deepEqual([...body.matchAll(/<caption>Table (\d+)\./g)].map((m) => m[1]), ['1', '2', '3']);
+});
+
 test('the badge lookup covers every badge', () => {
   const badges = CATALOGUE.flatMap((g) => g.badges);
   assert.equal(new Set(badges.map((b) => b.code)).size, badges.length);

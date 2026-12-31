@@ -33,10 +33,10 @@ ${install(installUrl)}
 </header>`;
 
 /** A table that turns into a list of cards on a narrow screen. The roles keep it a table to screen readers there. */
-export const table = (label, heads, rows) => `<div class="table"><table role="table" aria-label="${esc(label)}"><thead role="rowgroup"><tr role="row">${heads.map((h) => `<th role="columnheader" scope="col">${h}</th>`).join('')}</tr></thead>
+export const table = (label, heads, rows) => `<div class="table"><table role="table" aria-label="${esc(label)}"><caption>${esc(label)}</caption><thead role="rowgroup"><tr role="row">${heads.map((h) => `<th role="columnheader" scope="col">${h}</th>`).join('')}</tr></thead>
 <tbody role="rowgroup">${rows.map((cells) => `<tr role="row">${cells.map((c, i) => (i ? `<td role="cell" data-label="${esc(heads[i])}"><div>${c}</div></td>` : `<th role="rowheader" scope="row">${c}</th>`)).join('')}</tr>`).join('\n')}</tbody></table></div>`;
 
-const layout = ({ title, description = 'Kobi scores and badges the human and AI contribution history of a GitHub repository.', body, page, current }) => `<!doctype html>
+const layout = ({ title, description = 'Kobi evaluates the human and AI contribution history of GitHub repositories and issues certificates and badges.', body, page, current }) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -69,21 +69,21 @@ const form = ({ input = '', error }) => `<form class="lookup" action="/audit" me
 <button class="button" type="submit">Generate certificate</button>
 </div>
 ${error ? `<p class="error" id="repo-error" role="alert">${esc(error)}</p>` : ''}
-<p class="hint">No installation needed for public repositories.</p>
+<p class="hint">Public repositories do not require installation.</p>
 </form>`;
 
 const STEPS = [
-  ['focus', 'Paste a repository', 'Any public GitHub URL works. Install the app for pull request checks and private repositories.'],
-  ['thinking', 'Kobi reads the history', 'Commit authors, AI trailers, signatures and merge records, straight from GitHub.'],
-  ['idle', 'Scores the evidence', 'The score rates how traceable the history is. Using AI does not in itself lower it; leaving gaps does.'],
-  ['happy', 'Issues a badge', 'Embed it in a README. It links to the full certificate and refreshes as the repository changes.']
+  ['focus', 'Identification', 'The repository is identified by its GitHub address. Private repositories and pull request checks require the GitHub App.'],
+  ['thinking', 'Collection', 'Kobi retrieves commit authors, AI trailers, signatures and merge records from GitHub.'],
+  ['idle', 'Evaluation', 'The score expresses the traceability of the history. The use of AI does not in itself lower the score, whereas gaps in the record do.'],
+  ['happy', 'Issuance', 'Kobi issues a badge that links to the full certificate and is updated as the repository changes.']
 ];
 
 const DIMENSIONS = [
-  ['Cryptographic integrity', 'Is it unaltered?', 'The signature and the digest of the evidence are checked each time a certificate is verified.'],
-  ['Identity', 'Whose credentials were used?', 'Kobi counts commits with a verified signature or a linked account, and names the key of the issuer.'],
-  ['Contribution attribution', 'Human, AI, mixed or unknown?', 'Read from declared evidence, with its quality, a confidence level and the possible range.'],
-  ['Factual correctness', 'Is the content right?', 'Not evaluated, until a registered and independent evaluator signs a result.']
+  ['Cryptographic integrity', 'Has the record been altered?', 'The signature and the digest of the evidence are validated each time a certificate is verified.'],
+  ['Identity', 'Whose credentials were used?', 'Kobi counts the commits that have a verified signature or a linked account, and identifies the key of the issuer.'],
+  ['Contribution attribution', 'Is the contribution human, AI, mixed or unknown?', 'The result is derived from declared evidence and includes its quality, a confidence level and the possible range.'],
+  ['Factual correctness', 'Is the content correct?', 'This property is not evaluated until a registered and independent evaluator signs a result.']
 ];
 
 export const landingPage = ({ installUrl, input, error }) => layout({
@@ -95,8 +95,8 @@ export const landingPage = ({ installUrl, input, error }) => layout({
 <section class="hero">
 <div class="hero-copy">
 <span class="tag">CONTRIBUTION CERTIFICATE</span>
-<h1>A blueprint certificate for every repository.</h1>
-<p class="lead">Kobi reads a repository's git history and shows what people wrote, what AI wrote, and how well the record backs that up.</p>
+<h1>Contribution certificates for GitHub repositories</h1>
+<p class="lead">Kobi analyses the git history of a repository and reports the contributions of people and AI systems, together with the traceability of the supporting record.</p>
 ${form({ input, error })}
 </div>
 <div class="hero-art">
@@ -106,22 +106,22 @@ ${kobi('idle', 'class="float" id="mascot"')}
 </div>
 </section>
 <section id="how">
-<h2>Four steps, zero extra writing.</h2>
+<h2>Certification process</h2>
 <ol class="cards">${STEPS.map(([face, t, b]) => `<li class="card">${kobi(face)}<h3>${t}</h3><p>${b}</p></li>`).join('')}</ol>
 </section>
 <section id="trust">
-<h2>Four questions, kept apart.</h2>
-<p class="lead">A good answer to one is not an answer to another, so a signed certificate reports each on its own.</p>
+<h2>Properties assessed</h2>
+<p class="lead">A signed certificate reports four properties separately. A result for one property does not imply a result for another.</p>
 <ul class="cards">${DIMENSIONS.map(([t, q, b]) => `<li class="card"><h3>${t}</h3><p><b>${q}</b></p><p>${b}</p></li>`).join('')}</ul>
-<p class="more"><a href="/services">See what Kobi Provenance Services records and signs</a></p>
+<p class="more"><a href="/services">Kobi Provenance Services: records, signatures and data model</a></p>
 </section>
 <section id="benchmarks">
-<h2>Eight benchmarks, one badge each.</h2>
-<p class="lead">Add labelled cases to <code>.kobi/evals.json</code> and Kobi computes the metric. Without cases, the badge says so.</p>
+<h2>Benchmarks</h2>
+<p class="lead">Kobi defines eight benchmarks, each with its own badge. Metrics are computed from labelled cases that the repository supplies in <code>.kobi/evals.json</code>. A benchmark without cases is reported as not evaluated.</p>
 ${table('Benchmarks', ['Benchmark', 'Evaluation task', 'Metric'], BENCHMARKS.map((b) => [b.label, b.task, b.metric]))}
-<p class="more"><a href="/badges">See every badge and what it measures</a></p>
+<p class="more"><a href="/badges">Badge lookup: appearance, metrics and interpretation</a></p>
 </section>
-${installUrl ? `<section class="cta"><div><h2>Check every pull request.</h2><p>The app reports AI contributions on each pull request and flags agents that edit outside their permitted files. It reads contents and pull requests, and writes only check results.</p></div>${install(installUrl, 'button inverse')}</section>` : ''}
+${installUrl ? `<section class="cta"><div><h2>Pull request checks</h2><p>The GitHub App reports AI contributions on each pull request and identifies agents that modify files outside the permitted boundary. It has read access to contents and pull requests, and write access to checks only.</p></div>${install(installUrl, 'button inverse')}</section>` : ''}
 </main>
 ${footer}`
 });
@@ -133,51 +133,62 @@ export const messagePage = ({ title, body, installUrl, current }) => layout({
 <main><section class="message"><h1>${esc(title)}</h1><p class="lead">${esc(body)}</p>${form({})}</section></main>`
 });
 
-export const article = ({ title, description, body, installUrl, current, wide = false }) => layout({
+/** Numbers the sections and tables of a page, as in a specification. */
+function numbered(body) {
+  let section = 0, part = 0, tables = 0;
+  return body.replace(/<(h[23])([^>]*)>|<caption>/g, (_, tag, attrs) => {
+    if (!tag) return `<caption>Table ${++tables}. `;
+    if (tag === 'h3') return `<h3${attrs}>${section}.${++part}. `;
+    part = 0;
+    return `<h2${attrs}>${++section}. `;
+  });
+}
+
+export const article = ({ title, description, body, installUrl, current, wide = false, sections = false }) => layout({
   title: `${title} · Kobi`, description, page: 'landing', current,
   body: `${header({ installUrl, current })}
-<main><article class="prose${wide ? ' wide' : ''}"><h1>${title}</h1>${body}</article></main>${footer}`
+<main><article class="prose${wide ? ' wide' : ''}${sections ? ' numbered' : ''}"><h1>${title}</h1>${sections ? numbered(body) : body}</article></main>${footer}`
 });
 
 const contact = (email) => (email
-  ? `<p>Email <a href="mailto:${esc(email)}">${esc(email)}</a> with the repository address and what you expected to see. Please do not send tokens or private code.</p>`
-  : '<p>Contact the publisher through <a href="https://github.com/whoamimi">github.com/whoamimi</a>.</p>');
+  ? `<p>Enquiries may be sent to <a href="mailto:${esc(email)}">${esc(email)}</a>. An enquiry should state the address of the repository and the expected result. It should not contain access tokens or private source code.</p>`
+  : '<p>The publisher can be contacted through <a href="https://github.com/whoamimi">github.com/whoamimi</a>.</p>');
 
 export const supportPage = ({ installUrl, email }) => article({
-  title: 'Support', installUrl, description: 'Help with Kobi certificates, badges and pull request checks.',
+  title: 'Support', installUrl, description: 'Support information for Kobi certificates, badges and pull request checks.',
   body: `<h2>Contact</h2>${contact(email)}
-<h2>Common questions</h2>
-<h3>My badge says "Repository not found"</h3>
-<p>The repository is private, renamed or misspelt. To publish the certificate of a private repository, install the app and commit <code>{"publicBadge": true}</code> as <code>.kobi/config.json</code>.</p>
-<h3>My badge is out of date</h3><p>With the app installed, a push updates the certificate within moments and the badge image within about 10 minutes. Without it, allow up to 10 minutes more.</p>
-<h3>A file badge says "File not listed"</h3>
-<p>The certificate lists up to 12 files, those with the most commits first. To choose them, set <code>documents</code> in <code>.kobi/config.json</code>.</p>
-<h3>A commit is attributed to the wrong side</h3>
-<p>Kobi reads commit authors and trailers such as <code>Co-authored-by</code>. AI use that nobody recorded appears as human, and commits whose email is not linked to a GitHub account are left unattributed.</p>
-<h3>A benchmark says "Not evaluated"</h3><p>Add labelled cases for it to <code>.kobi/evals.json</code>. Kobi never estimates a result.</p>
-<h3>A pull request check failed</h3>
-<p>An AI commit changed a file that the base branch's <code>.kobi/config.json</code> does not permit, or one of the two protected files in <code>.kobi/</code>. The check lists the commits and files. It also fails when the configuration is invalid, or when the pull request is too large to check in full.</p>
-<h3>A check says "Kobi could not finish this check"</h3><p>GitHub was unavailable or did not return everything Kobi needed. Open the check and choose Re-run.</p>
-<h3>How do I uninstall Kobi?</h3>
-<p>Open your GitHub settings, choose Applications, then Installed GitHub Apps, and select Configure next to Kobi. Uninstalling ends its access at once.</p>`
+<h2>Known conditions</h2>
+<h3>A badge displays "Repository not found"</h3>
+<p>The repository is private, has been renamed, or is misspelt in the address. To publish the certificate of a private repository, install the app and commit <code>{"publicBadge": true}</code> as <code>.kobi/config.json</code>.</p>
+<h3>A badge is out of date</h3><p>If the app is installed, a push updates the certificate within moments and the badge image within approximately 10 minutes. Otherwise, up to 10 additional minutes may be required.</p>
+<h3>A file badge displays "File not listed"</h3>
+<p>A certificate lists up to 12 files, in descending order of the number of commits. The field <code>documents</code> in <code>.kobi/config.json</code> determines which files are listed.</p>
+<h3>A commit is attributed incorrectly</h3>
+<p>Kobi evaluates commit authors and trailers such as <code>Co-authored-by</code>. AI use that is not declared is reported as human. A commit is reported as unattributed if its email address is not linked to a GitHub account.</p>
+<h3>A benchmark displays "Not evaluated"</h3><p>The repository supplies no labelled cases for the benchmark. Cases are added in <code>.kobi/evals.json</code>. Kobi does not estimate results.</p>
+<h3>A pull request check has failed</h3>
+<p>A commit attributed to AI modified a file that the <code>.kobi/config.json</code> of the base branch does not permit, or one of the two protected files in <code>.kobi/</code>. The check lists the commits and files concerned. A check also fails if the configuration is invalid, or if the pull request is too large to be examined in full.</p>
+<h3>A check displays "Kobi could not finish this check"</h3><p>GitHub was unavailable or returned an incomplete response. To repeat the check, open it and select Re-run.</p>
+<h3>Removal of the app</h3>
+<p>In the GitHub settings, open Applications, then Installed GitHub Apps, and select Configure next to Kobi. Uninstalling the app ends its access immediately.</p>`
 });
 
 export const privacyPage = ({ installUrl, email, signs }) => article({
-  title: 'Privacy policy', installUrl, description: 'What Kobi reads from GitHub, how long it keeps it, and who can see it.',
+  title: 'Privacy policy', installUrl, description: 'The data that Kobi reads from GitHub, the period for which it is kept, and the parties that can access it.',
   body: `<p>Last updated 31 December 2026.</p>
-<h2>What Kobi reads</h2>
-<p>For a repository that someone looks up, or where the app is installed, Kobi reads repository details, commit history (author names, email addresses, account names, messages, signatures and changed files), pull request commits, and the files in <code>.kobi/</code>. GitHub includes code changes in commit details; Kobi uses only file names and line counts.</p>
-<h2>How it is used</h2>
-<p>Only to produce certificates, badges and check results. Kobi does not sell data, use it for advertising, or train AI models with it.</p>
-<h2>What is kept</h2>
-<p>${signs ? 'This website has no database.' : 'Kobi has no database.'} Finished reports are kept for up to 24 hours, in server memory and in a temporary cache run by Vercel, the hosting provider. They contain commit identifiers, file names, counts and scores, but no author names or email addresses. Check results are stored by GitHub in your repository.</p>
-${signs ? '<p>When the app is installed on a public repository, each push to the default branch also creates a signed certificate in Kobi Core, the registry that Kobi runs. It is public and has no set end date. It holds commit identifiers, account names, file names, AI tool names, scores and the files in <code>.kobi/</code>, but no author names, email addresses or commit messages. Private repositories are not sent to the registry.</p>\n' : ''}<p>When you choose, change or cancel a plan on GitHub Marketplace, GitHub tells Kobi. Kobi writes your GitHub account name, the plan and the type of change to its server logs, which Vercel stores for a limited time.</p>
-<h2>Who can see it</h2>
-<p>Certificates of public repositories are public. Their provenance export also shows the GitHub account names of commit authors, which are read from GitHub each time and not kept. Results for a private repository appear only in its GitHub checks, unless the repository opts in to a public badge.</p>
+<h2>Data collected</h2>
+<p>Kobi reads data from a repository when a person requests its certificate or when the app is installed on it. The data consists of repository details, commit history (author names, email addresses, account names, messages, signatures and changed files), pull request commits, and the files in <code>.kobi/</code>. GitHub includes code changes in commit details. Kobi uses only the file names and line counts.</p>
+<h2>Purpose of processing</h2>
+<p>The data is used only to produce certificates, badges and check results. Kobi does not sell data, use it for advertising, or use it to train AI models.</p>
+<h2>Retention</h2>
+<p>${signs ? 'This website has no database.' : 'Kobi has no database.'} Completed reports are kept for up to 24 hours in server memory and in a temporary cache operated by Vercel, the hosting provider. Reports contain commit identifiers, file names, counts and scores. They do not contain author names or email addresses. Check results are stored by GitHub in the repository concerned.</p>
+${signs ? '<p>If the app is installed on a public repository, each push to the default branch also creates a signed certificate in Kobi Core, the registry operated by Kobi. The certificate is public and has no set end date. It contains commit identifiers, account names, file names, AI tool names, scores and the files in <code>.kobi/</code>. It does not contain author names, email addresses or commit messages. Private repositories are not sent to the registry.</p>\n' : ''}<p>GitHub notifies Kobi when a customer chooses, changes or cancels a plan on GitHub Marketplace. Kobi writes the GitHub account name, the plan and the type of change to its server logs, which Vercel stores for a limited time.</p>
+<h2>Disclosure</h2>
+<p>Certificates of public repositories are public. The provenance export of a public repository also contains the GitHub account names of commit authors, which are read from GitHub for each request and are not kept. Results for a private repository appear only in its GitHub checks, unless the repository enables a public badge.</p>
 <h2>Website visitors</h2>
-<p>Kobi sets no cookies and uses no analytics. Your browser stores your light or dark mode choice. The site is hosted by Vercel, which processes request details such as IP addresses and keeps server logs, including error messages that can name a repository. Fonts load from Google, which receives your IP address.</p>
-<h2>Your choices</h2>
-<p>Uninstalling the app ends its access. For questions or requests about your data, use the contact below.</p>
+<p>Kobi sets no cookies and uses no analytics. The choice of light or dark mode is stored in the browser. The website is hosted by Vercel, which processes request details such as IP addresses and keeps server logs, including error messages that can name a repository. Fonts are loaded from Google, which receives the IP address of the visitor.</p>
+<h2>Control of data</h2>
+<p>Uninstalling the app ends its access to a repository. Questions and requests concerning data may be sent to the contact below.</p>
 <h2>Contact</h2>${contact(email)}`
 });
 
@@ -227,14 +238,14 @@ export function certificatePage(r, { publicUrl, installUrl }) {
 </section>
 <section class="panel score">
 <svg viewBox="0 0 200 200" width="132" height="132" role="img" aria-label="Reliability ${score}${r.score === null ? '' : ' out of 10'}"><circle cx="100" cy="100" r="90" fill="none" stroke="rgba(242,246,255,.7)" stroke-width="3" stroke-dasharray="2 26.6"/><circle cx="100" cy="100" r="70" fill="none" stroke="rgba(242,246,255,.25)" stroke-width="14"/>${r.score ? `<circle cx="100" cy="100" r="70" fill="none" stroke="#F2F6FF" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="${r.score * 10} 100" transform="rotate(-90 100 100)"/>` : ''}<text x="100" y="110" text-anchor="middle" class="mono" font-weight="700" font-size="48" fill="#F2F6FF">${score}</text>${r.score === null ? '' : '<text x="100" y="132" text-anchor="middle" class="mono" font-size="12" fill="#C4D6FF">OF 10.0</text>'}</svg>
-<div><span class="stamp">${r.status.toUpperCase()}</span><b>Confidence: ${r.confidence}</b><p class="soft">The score rates how traceable the history is, not how human it is.</p></div>
+<div><span class="stamp">${r.status.toUpperCase()}</span><b>Confidence: ${r.confidence}</b><p class="soft">The score expresses the traceability of the history. It does not measure the proportion of human work.</p></div>
 <ul class="signals">${r.signals.map((s) => `<li><span>${s.label}</span><span class="mono">${s.value === null ? 'n/a' : percent(s.value)}</span><small>${s.detail} · weight ${s.weight}</small></li>`).join('')}</ul>
 </section>
 <section class="panel">
-<span class="lab">WHO MADE THE COMMITS</span>
+<span class="lab">COMMITS BY ORIGIN</span>
 <dl class="counts">${[['Human', counts.human], ['AI-assisted', counts.assisted], ['AI agent', counts.ai], ['Unattributed', counts.unknown], ['Automation', counts.automation]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
 ${tools.length ? `<p class="soft">AI tools declared: ${tools.map(([t, n]) => `${esc(t)} (${n})`).join(', ')}</p>` : ''}
-<p class="soft">AI-assisted commits count half to each side. Kobi reads declared evidence, so AI use that nobody recorded appears as human.</p>
+<p class="soft">Each AI-assisted commit is counted as half human and half AI. Kobi evaluates declared evidence. AI use that is not declared is reported as human.</p>
 </section>
 ${r.files.length ? `<section class="outline"><span class="lab">FILES</span>
 <p class="legend">${Object.entries(TICK).map(([k, v]) => `<span><i class="tick ${k}"></i>${v}</span>`).join('')}<span>oldest to newest</span></p>

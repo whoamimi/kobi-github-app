@@ -15,7 +15,7 @@ const state = randomBytes(16).toString('hex');
 const manifest = {
   name: 'Kobi',
   url: root,
-  description: 'Scores and badges the human / AI contribution history of a repository.',
+  description: 'Evaluates and certifies the human and AI contribution history of a repository.',
   hook_attributes: { url: `${root}/webhooks/github` },
   redirect_url: `http://localhost:${PORT}/callback`,
   public: true,

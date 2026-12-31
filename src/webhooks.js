@@ -28,7 +28,7 @@ export function repoCheck(r, publicUrl, signed = null) {
         '| Signal | Result |', '|---|---|',
         ...r.signals.map((s) => `| ${s.label} | ${s.value === null ? 'n/a' : percent(s.value)} (${s.detail}) |`), '',
         `Confidence: ${r.confidence}. Certificate ${r.certificate}, issued at commit ${r.repo.head?.slice(0, 7) ?? 'none'}.`,
-        signed && `\nSigned certificate: [${signed.id}](${signed.url}). The signature shows that the record is unaltered, not that the content is correct.`
+        signed && `\nSigned certificate: [${signed.id}](${signed.url}). The signature demonstrates that the record has not been altered. It does not demonstrate that the content is correct.`
       ].filter((l) => l !== null && l !== false).join('\n'),
       ...(benches.length && {
         text: ['| Benchmark | Result | Cases |', '|---|---|---|',
@@ -49,20 +49,20 @@ export function pullCheck(p) {
     notes.push(`Agent boundaries could not be enforced: ${cell(p.configError)}.`);
   } else if (b?.violations.length) {
     conclusion = 'failure';
-    title = `${b.violations.length} of ${b.edits} AI commits edited files outside the permitted boundary`;
+    title = `${b.violations.length} of ${b.edits} AI commits modified files outside the permitted boundary`;
     notes.push('| Commit | Tool | Files outside the boundary |', '|---|---|---|',
       ...b.violations.slice(0, 50).map((v) => `| ${v.sha.slice(0, 7)} | ${cell(v.tool)} | ${v.paths.slice(0, 5).map(cell).join(', ')}${v.paths.length > 5 ? ` and ${v.paths.length - 5} more` : ''} |`));
   } else if (b && !b.complete) {
     // GitHub lets neutral satisfy a required check, so anything softer would let a large change skip the policy.
     conclusion = 'failure';
     title = 'Too large to check against the agent boundary';
-    notes.push('No violation was found in the part Kobi could read, but GitHub does not list every commit or file of a change this large. Split the pull request, or review it by hand.');
+    notes.push('No violation was found in the part that Kobi examined. GitHub does not list every commit or file of a change of this size. The pull request should be divided into smaller ones or reviewed manually.');
   } else if (b && !b.edits) {
     conclusion = 'success';
-    notes.push('No AI commits to check against the agent boundary.');
+    notes.push('The pull request contains no AI commits to check against the agent boundary.');
   } else if (b) {
     conclusion = 'success';
-    notes.push(`All ${b.edits} AI commits stayed inside the permitted boundary.`);
+    notes.push(`All ${b.edits} AI commits complied with the permitted boundary.`);
   }
   return { conclusion, output: { title, summary: [countsTable(p.counts), '', ...notes].join('\n') } };
 }
@@ -130,7 +130,7 @@ async function openChecks(checks, { gh, fullName, token, log }) {
     let result;
     try { result = await run(); } catch (e) {
       log.error(e);
-      result = { conclusion: failed, output: { title: 'Kobi could not finish this check', summary: 'GitHub did not return everything Kobi needed. Re-run the check to try again.' } };
+      result = { conclusion: failed, output: { title: 'Kobi could not finish this check', summary: 'GitHub returned an incomplete response. The check may be repeated by selecting Re-run.' } };
     }
     await gh.request(`${path}/${id}`, { method: 'PATCH', token, body: { status: 'completed', ...result } });
   };
