@@ -126,3 +126,7 @@ Optional, in `.kobi/config.json` ([example](examples/config.json)):
 - Where a boundary is declared, a pull request too large to check in full fails: over 100 AI commits, 250 commits in total, or 300 files in one AI commit.
 - Changes made inside a merge commit are not checked against the boundary.
 - Commits from rebase-merged pull requests are matched by message and author date, for up to 50 pull requests. Without a token, only the last commit of each one counts.
+
+## Licence
+
+All rights reserved. The code is public to read, not to copy, reuse or host; see [LICENSE](LICENSE). The setup instructions above are for the owner and anyone with written permission. Using the hosted app and displaying its badges is welcome.
