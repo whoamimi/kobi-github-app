@@ -28,7 +28,7 @@ export function repoCheck(r, publicUrl, signed = null) {
         '| Signal | Result |', '|---|---|',
         ...r.signals.map((s) => `| ${s.label} | ${s.value === null ? 'n/a' : percent(s.value)} (${s.detail}) |`), '',
         `Confidence: ${r.confidence}. Certificate ${r.certificate}, issued at commit ${r.repo.head?.slice(0, 7) ?? 'none'}.`,
-        signed && `\nSigned certificate: [${signed.id}](${signed.url}). The signature shows that the record is unaltered, not that the content is correct.`
+        signed && `\nSigned certificate: [${signed.id}](${signed.url}). The signature demonstrates that the record has not been altered. It does not demonstrate that the content is correct.`
       ].filter((l) => l !== null && l !== false).join('\n'),
       ...(benches.length && {
         text: ['| Benchmark | Result | Cases |', '|---|---|---|',
@@ -49,20 +49,20 @@ export function pullCheck(p) {
     notes.push(`Agent boundaries could not be enforced: ${cell(p.configError)}.`);
   } else if (b?.violations.length) {
     conclusion = 'failure';
-    title = `${b.violations.length} of ${b.edits} AI commits edited files outside the permitted boundary`;
+    title = `${b.violations.length} of ${b.edits} AI commits modified files outside the permitted boundary`;
     notes.push('| Commit | Tool | Files outside the boundary |', '|---|---|---|',
       ...b.violations.slice(0, 50).map((v) => `| ${v.sha.slice(0, 7)} | ${cell(v.tool)} | ${v.paths.slice(0, 5).map(cell).join(', ')}${v.paths.length > 5 ? ` and ${v.paths.length - 5} more` : ''} |`));
   } else if (b && !b.complete) {
     // GitHub lets neutral satisfy a required check, so anything softer would let a large change skip the policy.
     conclusion = 'failure';
     title = 'Too large to check against the agent boundary';
-    notes.push('No violation was found in the part Kobi could read, but GitHub does not list every commit or file of a change this large. Split the pull request, or review it by hand.');
+    notes.push('No violation was found in the part that Kobi examined. GitHub does not list every commit or file of a change of this size. The pull request should be divided into smaller ones or reviewed manually.');
   } else if (b && !b.edits) {
     conclusion = 'success';
-    notes.push('No AI commits to check against the agent boundary.');
+    notes.push('The pull request contains no AI commits to check against the agent boundary.');
   } else if (b) {
     conclusion = 'success';
-    notes.push(`All ${b.edits} AI commits stayed inside the permitted boundary.`);
+    notes.push(`All ${b.edits} AI commits complied with the permitted boundary.`);
   }
   return { conclusion, output: { title, summary: [countsTable(p.counts), '', ...notes].join('\n') } };
 }
@@ -80,6 +80,63 @@ async function findPull(gh, fullName, sha, token) {
 
 const ignored = { result: 'ignored' };
 
+const FIRST_CHECKS = 5; // Audits run side by side, and the host stops them after a minute.
+
+/** Every repository a delivery is about, including those just added to or removed from an installation. */
+export const affectedRepos = (payload) =>
+  [payload.repository, ...['repositories', 'repositories_added', 'repositories_removed'].flatMap((key) => payload[key] ?? [])]
+    .map((r) => r?.full_name).filter(Boolean);
+
+/** Repositories that Kobi can read from now on. The rest of a long list gets its first check on the next push. */
+function newRepos(event, { action, repositories = [], repositories_added: added = [] }) {
+  if (event === 'installation' && (action === 'created' || action === 'unsuspend')) return repositories;
+  return event === 'installation_repositories' && action === 'added' ? added : [];
+}
+
+/**
+ * Gives each new repository a provenance check on its latest commit, so that there is a result before the first push.
+ * No signed certificate is requested: those are permanent, and are only for pushes.
+ */
+async function welcome(repos, { gh, publicUrl, log, installation }) {
+  const token = await gh.installationToken(installation);
+  await Promise.all(repos.slice(0, FIRST_CHECKS).map(async ({ full_name: fullName }) => {
+    try {
+      const { default_branch: branch } = await gh.request(`/repos/${fullName}`, { token });
+      const [head] = await gh.request(`/repos/${fullName}/commits?sha=${encodeURIComponent(branch)}&per_page=1`, { token });
+      if (head) await (await openChecks([provenanceCheck({ gh, fullName, sha: head.sha, token, publicUrl })], { gh, fullName, token, log }))();
+    } catch (e) {
+      if (e.status !== 409) log.error(e); // 409: the repository has no commits yet
+    }
+  }));
+}
+
+// Check runs are visible only to people who can already read the repository.
+const provenanceCheck = ({ gh, fullName, sha, token, publicUrl, certify }) => ({
+  name: 'Kobi / provenance', sha, failed: 'neutral',
+  run: async () => {
+    const [owner, repo] = fullName.split('/');
+    const [report, signed] = await Promise.all([auditRepo(gh, { owner, repo, token, publicOnly: false }), certify?.(fullName)]);
+    return repoCheck(report, publicUrl, signed);
+  }
+});
+
+/** Opens the checks on GitHub. Returns a function that completes them and never rejects. */
+async function openChecks(checks, { gh, fullName, token, log }) {
+  const path = `/repos/${fullName}/check-runs`;
+  for (const check of checks) {
+    check.id = (await gh.request(path, { method: 'POST', token, body: { name: check.name, head_sha: check.sha, status: 'in_progress' } })).id;
+  }
+  const close = async ({ id, failed, run }) => {
+    let result;
+    try { result = await run(); } catch (e) {
+      log.error(e);
+      result = { conclusion: failed, output: { title: 'Kobi could not finish this check', summary: 'GitHub returned an incomplete response. The check may be repeated by selecting Re-run.' } };
+    }
+    await gh.request(`${path}/${id}`, { method: 'PATCH', token, body: { status: 'completed', ...result } });
+  };
+  return () => Promise.all(checks.map((c) => close(c).catch((e) => log.error(e))));
+}
+
 /**
  * Opens the checks an event calls for. When there are any, `finish` runs the audits and never rejects.
  * @param certify optional, from core.js
@@ -92,8 +149,14 @@ export async function handleWebhook(event, payload, { gh, publicUrl, log = conso
   }
   const fullName = payload.repository?.full_name;
   const installation = payload.installation?.id;
+  if (event === 'installation' || event === 'installation_repositories') {
+    if (!installation) return ignored;
+    gh.forgetToken(installation);
+    const repos = newRepos(event, payload);
+    if (!repos.length) return { result: 'updated' };
+    return { result: 'started', finish: () => welcome(repos, { gh, publicUrl, log, installation }).catch((e) => log.error(e)) };
+  }
   if (!fullName || !installation) return ignored;
-  const [owner, repo] = fullName.split('/');
 
   let job = null; // { push, pull, sha }: `push` is the commit to report on, `sha` a pull request still to be found
   if (event === 'push' && !payload.deleted && payload.ref === `refs/heads/${payload.repository.default_branch}`) job = { push: payload.after };
@@ -119,32 +182,10 @@ export async function handleWebhook(event, payload, { gh, publicUrl, log = conso
       name: 'Kobi / agent boundary', sha: pull.head.sha, failed: 'failure',
       run: async () => pullCheck(await auditPull(gh, { fullName, number: pull.number, baseRef: pull.base.ref, token }))
     },
-    job.push && {
-      // Check runs are visible only to people who can already read the repository.
-      name: 'Kobi / provenance', sha: job.push, failed: 'neutral',
-      run: async () => {
-        const [report, signed] = await Promise.all([
-          auditRepo(gh, { owner, repo, token, publicOnly: false }),
-          // Certificates are public and permanent, so private repositories never get one from here.
-          payload.repository.private === false && certify ? certify(fullName) : null
-        ]);
-        return repoCheck(report, publicUrl, signed);
-      }
-    }
+    // Certificates are public and permanent, so private repositories never get one from here.
+    job.push && provenanceCheck({ gh, fullName, sha: job.push, token, publicUrl, certify: payload.repository.private === false ? certify : undefined })
   ].filter(Boolean);
   if (!checks.length) return ignored;
 
-  const path = `/repos/${fullName}/check-runs`;
-  for (const check of checks) {
-    check.id = (await gh.request(path, { method: 'POST', token, body: { name: check.name, head_sha: check.sha, status: 'in_progress' } })).id;
-  }
-  const close = async ({ id, failed, run }) => {
-    let result;
-    try { result = await run(); } catch (e) {
-      log.error(e);
-      result = { conclusion: failed, output: { title: 'Kobi could not finish this check', summary: 'GitHub did not return everything Kobi needed. Re-run the check to try again.' } };
-    }
-    await gh.request(`${path}/${id}`, { method: 'PATCH', token, body: { status: 'completed', ...result } });
-  };
-  return { result: 'started', finish: () => Promise.all(checks.map((c) => close(c).catch((e) => log.error(e)))) };
+  return { result: 'started', finish: await openChecks(checks, { gh, fullName, token, log }) };
 }

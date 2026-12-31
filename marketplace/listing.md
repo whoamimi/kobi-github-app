@@ -19,13 +19,13 @@ Open https://github.com/settings/apps/databy-kobi
 
 Description:
 
-> Databy Kobi shows how much of a repository was written by people and by AI, scores how traceable that history is, and publishes the result as a README badge.
+> Databy Kobi reports the contributions of people and AI systems to a repository, evaluates the traceability of the contribution history, and publishes the result as a README badge.
 >
-> - **Contribution badge:** share the human and AI split, with a certificate that shows the evidence.
-> - **Agent boundaries:** fail a pull request when an AI commit edits files you have not permitted.
-> - **Research integrity:** publish badges for eight benchmarks, from citation integrity to reproducibility.
+> - **Contribution badge:** Presents the human and AI contribution, linked to a certificate of the supporting evidence.
+> - **Agent boundaries:** Fails the pull request check when an AI commit modifies files outside the permitted boundary.
+> - **Research integrity:** Publishes badges for eight benchmarks, including citation integrity and reproducibility.
 >
-> Kobi reads declared evidence, such as commit authors and co-author trailers. It cannot detect AI use that nobody recorded.
+> Kobi evaluates declared evidence, such as commit authors and co-author trailers. It cannot detect AI use that is not declared.
 
 **Permissions** (under Permissions & events, repository permissions). Request nothing else:
 
@@ -59,7 +59,7 @@ The app must be public. Create the draft at https://github.com/marketplace/new
 
 Introductory description:
 
-> Databy Kobi reads your git history to show what people wrote and what AI wrote, scores how traceable that record is, and publishes it as a README badge. It also checks that AI agents stay inside the files you permit.
+> Databy Kobi analyses the git history of a repository, reports the contributions of people and AI systems, evaluates the traceability of the record, and publishes the result as a README badge. It also verifies that AI agents modify only permitted files.
 
 Detailed description (400 to 2,000 characters):
 
@@ -68,13 +68,13 @@ Detailed description (400 to 2,000 characters):
 > - Evaluates the traceability of the contribution history on a scale from 0 to 10
 > - Publishes the assessment as an embeddable badge, linked to a certificate of supporting evidence
 > - Fails the pull request check when an AI-attributed commit modifies a restricted file
-> - Computes eight research integrity benchmarks from labelled cases that you supply
+> - Computes eight research integrity benchmarks from labelled cases that the repository supplies
 >
 > ## Benefits
 > - **Agentic safety:** Holds AI agents to an explicit, version-controlled policy on which files they may modify.
 > - **Research integrity:** Provides reviewers and readers with verifiable evidence of how a work was produced.
 > - **Transparent disclosure:** Assesses traceability rather than the proportion of human authorship, so disclosing AI assistance does not in itself lower the score.
-> - **Confidentiality by default:** Restricts private repository results to GitHub checks unless you enable a public badge.
+> - **Confidentiality by default:** Restricts private repository results to GitHub checks unless the repository enables a public badge.
 >
 > ## Getting Started
 > **Requirements:**
@@ -84,8 +84,8 @@ Detailed description (400 to 2,000 characters):
 >
 > **Setup Process:**
 > 1. Install Databy Kobi and select the repositories to be assessed.
-> 2. Open a pull request to generate the first Kobi check.
-> 3. Copy the badge from the certificate page into your README.
+> 2. Review the first Kobi check on the latest commit, and the check on each pull request.
+> 3. Copy the badge from the certificate page into the README file.
 >
 > ## Example Applications
 > - Document human and AI contributions before submitting a manuscript
@@ -130,9 +130,9 @@ Transparency disclosures:
 
 Screenshots and captions:
 
-1. `screenshot-1-lookup.png`: Paste a repository, get a certificate
-2. `screenshot-2-certificate.png`: See the human and AI split at a glance
-3. `screenshot-3-files.png`: Trace contributions file by file
+1. `screenshot-1-lookup.png`: Request a certificate for a repository
+2. `screenshot-2-certificate.png`: Overview of human and AI contributions
+3. `screenshot-3-files.png`: Contributions to each file
 
 ## 3. Before submitting
 

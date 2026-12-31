@@ -1,0 +1,43 @@
+name: Kobi contribution badge
+description: Writes Kobi certificate badges into a README file and optionally enforces a minimum traceability score.
+author: whoamimi
+
+branding:
+  icon: award
+  color: blue
+
+inputs:
+  badges:
+    description: "A comma-separated list of badges: full, score, human, or a benchmark such as citations."
+    default: full
+  readme:
+    description: The file to which badges are written. If empty, no file is written.
+    default: README.md
+  theme:
+    description: The badge theme, light or dark.
+    default: light
+  repository:
+    description: The repository described by the badges, in the form owner/repo.
+    default: ${{ github.repository }}
+  minimum-score:
+    description: The minimum traceability score of the default branch, from 0 to 10. The job fails if the score is lower or absent.
+    default: ""
+  service-url:
+    description: The address of the Kobi website.
+    default: https://kobi-github-app.vercel.app
+
+outputs:
+  changed:
+    description: Indicates whether the file was changed, true or false.
+  score:
+    description: The traceability score, from 0 to 10. Empty if no score exists.
+  status:
+    description: Certified, Needs review, Draft or Not enough evidence. Empty if Kobi could not be reached.
+  human-share:
+    description: The human share of the commits, from 0 to 1. Empty if no share exists.
+  certificate:
+    description: The address of the certificate page.
+
+runs:
+  using: node24
+  main: action/index.js
