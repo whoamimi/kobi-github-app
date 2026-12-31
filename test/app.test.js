@@ -178,3 +178,15 @@ test('reports older than a day are dropped, even through an outage', async () =>
   state.fail = { status: 500 };
   assert.equal((await get(app, '/c/acme/notes')).status, 502);
 });
+
+test('re-runs find the pull request when it comes from a fork', async () => {
+  const others = Array.from({ length: 100 }, (_, i) => ({ number: 100 + i, head: { sha: `other${i}` }, base: { ref: 'base' } }));
+  const { fetch, state } = fakeGitHub({ pull: [claude()], openPulls: [...others, { number: 5, head: { sha: 'forked' }, base: { ref: 'base' } }], installed: true });
+  const app = createApp({ fetch, env: appEnv });
+  const run = (head_sha) => app(delivery('check_run', { action: 'rerequested', check_run: { name: 'Kobi / agent boundary', head_sha, pull_requests: [] } }));
+  await run('forked');
+  await app(delivery('check_suite', { action: 'rerequested', check_suite: { head_branch: null, head_sha: 'forked', pull_requests: [] } }));
+  assert.deepEqual(state.checks.map((c) => [c.name, c.head_sha]), Array(2).fill(['Kobi / agent boundary', 'forked']));
+  assert.equal((await (await run('closed')).json()).result, 'ignored');
+  assert.equal(state.checks.length, 2);
+});

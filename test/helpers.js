@@ -14,7 +14,7 @@ export function commit({ sha = (++n).toString(16).padStart(40, '0'), message = '
 export const claude = (o) => commit({ login: 'claude', name: 'Claude', email: 'noreply@anthropic.com', ...o });
 
 /** A stand-in for api.github.com serving one repository, acme/notes. */
-export function fakeGitHub({ commits = [], files = {}, isPrivate = false, installed = false, pull = [], fail = null, suspended = false } = {}) {
+export function fakeGitHub({ commits = [], files = {}, isPrivate = false, installed = false, pull = [], openPulls = [], fail = null, suspended = false } = {}) {
   const state = { calls: [], checks: [], commits, files, isPrivate, fail };
   const fetch = async (url, init) => {
     const { pathname, searchParams: q } = new URL(url);
@@ -30,6 +30,7 @@ export function fakeGitHub({ commits = [], files = {}, isPrivate = false, instal
       const at = (Number(q.get('page')) - 1) * 100;
       return json(state.commits.slice(at, at + 100));
     }
+    if (pathname === `${base}/pulls`) return json(openPulls.slice((Number(q.get('page')) - 1) * 100, Number(q.get('page')) * 100));
     if (pathname === `${base}/pulls/5/commits`) return json(q.get('page') === '1' ? pull : []);
     if (pathname.startsWith(`${base}/commits/`)) return json([...state.commits, ...pull].find((c) => c.sha === pathname.split('/').at(-1)));
     if (pathname.startsWith(`${base}/contents/`)) {

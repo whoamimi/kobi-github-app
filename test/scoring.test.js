@@ -37,6 +37,31 @@ test('does not mistake people or prose for AI tools', () => {
   assert.equal(kind({ message: 'Document code generated with Cursor pagination' }), 'human');
 });
 
+test('recognises OpenCode, Windsurf, Amazon Q and Kiro, but not people with similar names', () => {
+  const by = (who) => { const c = classifyCommit(commit({ message: `x\n\nCo-authored-by: ${who}` })); return c.tool ?? c.kind; };
+  // Trailers copied from public commits.
+  assert.equal(by('opencode <noreply@opencode.ai>'), 'OpenCode');
+  assert.equal(by('opencode (glm-5.2) <ai@local>'), 'OpenCode');
+  assert.equal(by('Windsurf Cascade <cascade@windsurf.ai>'), 'Windsurf');
+  assert.equal(by('windsurf-bot[bot] <189301087+windsurf-bot[bot]@users.noreply.github.com>'), 'Windsurf');
+  assert.equal(by('Amazon Q Developer <AI@users.noreply.github.com>'), 'Amazon Q');
+  assert.equal(by('amazon-q-developer[bot] <208079219+amazon-q-developer[bot]@users.noreply.github.com>'), 'Amazon Q');
+  assert.equal(by('Kiro <noreply@kiro.dev>'), 'Kiro');
+  assert.equal(by('Kiro Agent <244629292+kiro-agent@users.noreply.github.com>'), 'Kiro');
+  for (const person of ['Kiro Tanaka <kiro@example.com>', 'Kiro <kiro@example.com>', 'Jane <jane@amazon.com>', 'Sam <sam@windsurf.com>']) assert.equal(by(person), 'human', person);
+  assert.equal(classifyCommit(commit({ login: 'opencode-agent[bot]', type: 'Bot', name: 'opencode-agent[bot]', email: 'x' })).kind, 'ai');
+});
+
+test('a person in an Assisted-by trailer is not an AI tool', () => {
+  const by = (trailer) => kind({ message: `x\n\n${trailer}` });
+  assert.equal(by('Assisted-by: Jane Doe <jane@example.com>'), 'human');
+  assert.equal(by('Generated-by: Jane <123+jane@users.noreply.github.com>'), 'human');
+  for (const tool of ['SomeModel 3', 'Codex:gpt-5.4', 'LLM', 'NewTool <noreply@newtool.dev>', 'x[bot] <1+x[bot]@users.noreply.github.com>', 'Claude <noreply@anthropic.com>']) {
+    assert.equal(by(`Assisted-by: ${tool}`), 'assisted', tool);
+  }
+  assert.equal(by('Assisted-by: Jane <jane@example.com>\nAssisted-by: SomeModel 3'), 'assisted');
+});
+
 test('agent commits are accountable only with a human co-author', () => {
   assert.equal(classifyCommit(claude()).accountable, false);
   assert.equal(classifyCommit(claude({ message: 'x\n\nCo-authored-by: Jane <jane@example.com>' })).accountable, true);

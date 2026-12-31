@@ -17,7 +17,12 @@ const AGENTS = [
   { tool: 'Devin', email: /devin-ai-integration\[bot\]@users\.noreply\.github\.com$/i, login: /^devin-ai-integration(\[bot\])?$/i, name: /^devin ai$/i },
   { tool: 'Jules', email: /google-labs-jules\[bot\]@users\.noreply\.github\.com$/i, login: /^google-labs-jules(\[bot\])?$/i },
   { tool: 'Gemini', email: /gemini-code-assist\[bot\]@users\.noreply\.github\.com$/i, login: /^gemini-(code-assist|cli)(\[bot\])?$/i, name: /^gemini (cli|code assist)$/i },
-  { tool: 'Aider', email: /@aider\.chat$/i, name: /^aider\b|\(aider\)$/i }
+  { tool: 'Aider', email: /@aider\.chat$/i, name: /^aider\b|\(aider\)$/i },
+  { tool: 'OpenCode', email: /^noreply@opencode\.ai$|(^|\+)opencode-agent(\[bot\])?@users\.noreply\.github\.com$/i, login: /^opencode-agent(\[bot\])?$/i, name: /^opencode( \(.+\))?$/i },
+  { tool: 'Windsurf', email: /^(cascade|noreply)@windsurf\.(ai|com)$|(^|\+)windsurf-bot\[bot\]@users\.noreply\.github\.com$/i, login: /^windsurf-bot(\[bot\])?$/i, name: /^windsurf( cascade)?$/i },
+  { tool: 'Amazon Q', email: /(^|\+)amazon-q-developer\[bot\]@users\.noreply\.github\.com$/i, login: /^amazon-q-developer(\[bot\])?$/i, name: /^amazon q( developer)?$/i },
+  // "Kiro" alone is also a person's name.
+  { tool: 'Kiro', email: /^(noreply@kiro\.dev|kiro@amazon\.com)$|(^|\+)kiro-agent(\[bot\])?@users\.noreply\.github\.com$/i, login: /^kiro-agent(\[bot\])?$/i, name: /^kiro agent$/i }
 ];
 
 const TRAILER = /^(co-authored-by|assisted-by|generated-by):\s*(.+?)\s*$/gim;
@@ -34,6 +39,10 @@ function trailers(message) {
     return { key: key.toLowerCase(), name: person ? person[1] : value, email: person ? person[2] : '' };
   });
 }
+
+/** People sign trailers with an email address. Tools are named without one, or with a no-reply or bot address. */
+const namesPerson = ({ name, email }) =>
+  email.includes('@') && !/^(no-?reply|ai|bot|agent)@/i.test(email) && !/\[bot\]/i.test(name + email);
 
 /** @param c a commit object from GitHub's REST API */
 export function classifyCommit(c) {
@@ -66,7 +75,7 @@ export function classifyCommit(c) {
   let evidence = tool && 'Author name declares Aider';
   if (!tool) {
     for (const t of lines) {
-      tool = matchAgent(t) ?? (t.key !== 'co-authored-by' ? t.name.slice(0, 40) : null);
+      tool = matchAgent(t) ?? (t.key !== 'co-authored-by' && !namesPerson(t) ? t.name.slice(0, 40) : null);
       if (tool) { evidence = `${t.key} trailer`; break; }
     }
   }

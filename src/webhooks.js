@@ -66,6 +66,17 @@ export function pullCheck(p) {
   return { conclusion, output: { title, summary: [countsTable(p.counts), '', ...notes].join('\n') } };
 }
 
+/** The open pull request whose head is this commit. GitHub leaves `pull_requests` empty in check events for forks. */
+async function findPull(gh, fullName, sha, token) {
+  for (let page = 1; page <= 3; page++) {
+    const open = await gh.request(`/repos/${fullName}/pulls?state=open&sort=updated&direction=desc&per_page=100&page=${page}`, { token });
+    const pull = open.find((p) => p.head.sha === sha);
+    if (pull) return pull;
+    if (open.length < 100) break;
+  }
+  return null;
+}
+
 export async function handleWebhook(event, payload, { gh, publicUrl, log = console }) {
   // Marketplace requires publishers to be notified of plan changes. Kobi is free, so a log entry is enough.
   if (event === 'marketplace_purchase') {
@@ -77,28 +88,30 @@ export async function handleWebhook(event, payload, { gh, publicUrl, log = conso
   if (!fullName || !installation) return 'ignored';
   const [owner, repo] = fullName.split('/');
 
-  let job = null; // { push, pulls }
+  let job = null; // { push, pull, sha }: `sha` when the pull request still has to be found
   if (event === 'push' && !payload.deleted && payload.ref === `refs/heads/${payload.repository.default_branch}`) job = { push: true };
   if (event === 'pull_request' && ['opened', 'reopened', 'synchronize', 'edited'].includes(payload.action)) {
     // "edited" matters only when the base branch, and so the policy, changed.
-    if (payload.action !== 'edited' || payload.changes?.base) job = { pulls: [payload.pull_request] };
+    if (payload.action !== 'edited' || payload.changes?.base) job = { pull: payload.pull_request };
   }
   if (event === 'check_run' && payload.action === 'rerequested') {
-    const pulls = payload.check_run.pull_requests?.slice(0, 1) ?? [];
-    job = payload.check_run.name === 'Kobi / agent boundary' ? { pulls } : { push: true };
+    const { name, pull_requests: pulls, head_sha: sha } = payload.check_run;
+    job = name === 'Kobi / agent boundary' ? { pull: pulls?.[0], sha } : { push: true };
   }
   // "Re-run all checks". GitHub sends this to every app that can write checks, without a subscription.
   if (event === 'check_suite' && payload.action === 'rerequested') {
-    const { head_branch: branch, pull_requests: pulls = [] } = payload.check_suite;
-    job = { push: branch === payload.repository.default_branch, pulls: pulls.slice(0, 1) };
+    const { head_branch: branch, pull_requests: pulls, head_sha: sha } = payload.check_suite;
+    job = { push: branch === payload.repository.default_branch, pull: pulls?.[0], sha };
   }
-  if (!job?.push && !job?.pulls?.length) return 'ignored';
+  if (!job) return 'ignored';
 
   const token = await gh.installationToken(installation);
   const post = (name, sha, check) => gh.request(`/repos/${fullName}/check-runs`, {
     method: 'POST', token, body: { name, head_sha: sha, status: 'completed', ...check }
   });
-  for (const pull of job.pulls ?? []) {
+  const pull = job.pull ?? (job.sha && await findPull(gh, fullName, job.sha, token));
+  if (!pull && !job.push) return 'ignored';
+  if (pull) {
     const result = await auditPull(gh, { fullName, number: pull.number, baseRef: pull.base.ref, token });
     await post('Kobi / agent boundary', pull.head.sha, pullCheck(result));
   }

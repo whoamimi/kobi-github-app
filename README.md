@@ -72,8 +72,8 @@ Results are cached for 10 minutes, and badge images for up to 5 more. A push ref
 | Class | Evidence |
 |---|---|
 | Human | Linked GitHub account and no AI marker |
-| AI-assisted | Human author, with an AI `Co-authored-by`, `Assisted-by` or `Generated-by` trailer, or a "Generated with" footer. Counts half to each side |
-| AI agent | Authored by a known agent account, such as Claude, Copilot, Codex, Cursor or Devin, or by a bot account whose commit names one |
+| AI-assisted | Human author, with an AI `Co-authored-by`, `Assisted-by` or `Generated-by` trailer, or a "Generated with" footer. An `Assisted-by` or `Generated-by` trailer with a person's email address does not count. Counts half to each side |
+| AI agent | Authored by a known agent account, such as Claude, Copilot, Codex, Cursor, Devin, OpenCode, Windsurf, Amazon Q or Kiro, or by a bot account whose commit names one |
 | Unattributed | Author email not linked to an account. Kobi abstains |
 
 Merge commits and automation such as Dependabot are left out of the split. Kobi reads the latest 300 commits, and line and file figures come from the latest 100 of those (100 and 10 without a token).
