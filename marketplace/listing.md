@@ -84,7 +84,7 @@ Detailed description (400 to 2,000 characters):
 >
 > **Setup Process:**
 > 1. Install Databy Kobi and select the repositories to be assessed.
-> 2. Open a pull request to generate the first Kobi check.
+> 2. See the first Kobi check on the latest commit, and another on each pull request.
 > 3. Copy the badge from the certificate page into your README.
 >
 > ## Example Applications

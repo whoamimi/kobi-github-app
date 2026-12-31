@@ -7,15 +7,42 @@ const FACES = {
   thinking: ['M43 47L38 52 43 57', 'M57 47L62 52 57 57'],
   happy: ['M36 56Q40 47 44 56', 'M56 56Q60 47 64 56']
 };
-const kobi = (face = 'idle', attrs = 'class="mark"') => `<svg viewBox="0 0 100 100" ${attrs} aria-hidden="true"><g class="body">${
+export const kobi = (face = 'idle', attrs = 'class="mark"') => `<svg viewBox="0 0 100 100" ${attrs} aria-hidden="true"><g class="body">${
   [[50, 26], [74.7, 44], [65.3, 73], [34.7, 73], [25.3, 44]].map(([x, y], i) => `<circle class="lobe" style="animation-delay:${-0.8 * i}s" cx="${x}" cy="${y}" r="21"/>`).join('')
 }<circle cx="50" cy="52" r="26"/></g><g class="look"><g class="blink" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="${FACES[face][0]}"/><path d="${FACES[face][1]}"/></g></g></svg>`;
 
-const layout = ({ title, description = 'Kobi scores and badges the human and AI contribution history of a GitHub repository.', body, page }) => `<!doctype html>
+const icon = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const SECTIONS = [
+  ['/', 'Home', 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z'],
+  ['/badges', 'Badges', 'M12 14a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM9 13.2L7.5 21l4.5-2.5L16.5 21 15 13.2'],
+  ['/guides', 'Guides', 'M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13'],
+  ['/services', 'Services', 'M12 3l8 3v6c0 4.5-3.3 7.7-8 9-4.7-1.3-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5']
+];
+const here = (href, current) => (href === current ? ' aria-current="page"' : '');
+
+/** The bar at the bottom of a phone screen. The links in the header take its place on wider ones. */
+const tabs = (current) => `<nav class="tabs" aria-label="Sections">${SECTIONS.map(([href, name, d]) => `<a href="${href}"${here(href, current)}>${icon(d)}<span>${name}</span></a>`).join('')}</nav>`;
+
+const header = ({ installUrl, current }) => `<header class="nav">
+<a class="brand" href="/">${kobi()}Kobi</a>
+<nav aria-label="Main">
+${SECTIONS.slice(1).map(([href, name]) => `<a class="link" href="${href}"${here(href, current)}>${name}</a>`).join('\n')}
+<button class="round" id="theme" type="button" aria-label="Switch light and dark mode">${icon('M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z')}</button>
+${install(installUrl)}
+</nav>
+</header>`;
+
+/** A table that turns into a list of cards on a narrow screen. The roles keep it a table to screen readers there. */
+export const table = (label, heads, rows) => `<div class="table"><table role="table" aria-label="${esc(label)}"><thead role="rowgroup"><tr role="row">${heads.map((h) => `<th role="columnheader" scope="col">${h}</th>`).join('')}</tr></thead>
+<tbody role="rowgroup">${rows.map((cells) => `<tr role="row">${cells.map((c, i) => (i ? `<td role="cell" data-label="${esc(heads[i])}"><div>${c}</div></td>` : `<th role="rowheader" scope="row">${c}</th>`)).join('')}</tr>`).join('\n')}</tbody></table></div>`;
+
+const layout = ({ title, description = 'Kobi scores and badges the human and AI contribution history of a GitHub repository.', body, page, current }) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F6F9FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0A1030" media="(prefers-color-scheme: dark)">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -27,6 +54,7 @@ const layout = ({ title, description = 'Kobi scores and badges the human and AI 
 </head>
 <body class="${page}">
 ${body}
+${tabs(current)}
 </body>
 </html>`;
 
@@ -47,22 +75,22 @@ ${error ? `<p class="error" id="repo-error" role="alert">${esc(error)}</p>` : ''
 const STEPS = [
   ['focus', 'Paste a repository', 'Any public GitHub URL works. Install the app for pull request checks and private repositories.'],
   ['thinking', 'Kobi reads the history', 'Commit authors, AI trailers, signatures and merge records, straight from GitHub.'],
-  ['idle', 'Scores the evidence', 'The score rates how traceable the history is. Using AI never lowers it; leaving gaps does.'],
+  ['idle', 'Scores the evidence', 'The score rates how traceable the history is. Using AI does not in itself lower it; leaving gaps does.'],
   ['happy', 'Issues a badge', 'Embed it in a README. It links to the full certificate and refreshes as the repository changes.']
+];
+
+const DIMENSIONS = [
+  ['Cryptographic integrity', 'Is it unaltered?', 'The signature and the digest of the evidence are checked each time a certificate is verified.'],
+  ['Identity', 'Whose credentials were used?', 'Kobi counts commits with a verified signature or a linked account, and names the key of the issuer.'],
+  ['Contribution attribution', 'Human, AI, mixed or unknown?', 'Read from declared evidence, with its quality, a confidence level and the possible range.'],
+  ['Factual correctness', 'Is the content right?', 'Not evaluated, until a registered and independent evaluator signs a result.']
 ];
 
 export const landingPage = ({ installUrl, input, error }) => layout({
   title: 'Kobi: contribution certificates for GitHub repositories',
   page: 'landing',
-  body: `<header class="nav">
-<a class="brand" href="/">${kobi()}Kobi</a>
-<nav>
-<a class="link" href="#how">How it works</a>
-<a class="link" href="#benchmarks">Benchmarks</a>
-<button class="round" id="theme" type="button" aria-label="Switch light and dark mode"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
-${install(installUrl)}
-</nav>
-</header>
+  current: '/',
+  body: `${header({ installUrl, current: '/' })}
 <main>
 <section class="hero">
 <div class="hero-copy">
@@ -81,28 +109,34 @@ ${kobi('idle', 'class="float" id="mascot"')}
 <h2>Four steps, zero extra writing.</h2>
 <ol class="cards">${STEPS.map(([face, t, b]) => `<li class="card">${kobi(face)}<h3>${t}</h3><p>${b}</p></li>`).join('')}</ol>
 </section>
+<section id="trust">
+<h2>Four questions, kept apart.</h2>
+<p class="lead">A good answer to one is not an answer to another, so a signed certificate reports each on its own.</p>
+<ul class="cards">${DIMENSIONS.map(([t, q, b]) => `<li class="card"><h3>${t}</h3><p><b>${q}</b></p><p>${b}</p></li>`).join('')}</ul>
+<p class="more"><a href="/services">See what Kobi Provenance Services records and signs</a></p>
+</section>
 <section id="benchmarks">
 <h2>Eight benchmarks, one badge each.</h2>
 <p class="lead">Add labelled cases to <code>.kobi/evals.json</code> and Kobi computes the metric. Without cases, the badge says so.</p>
-<div class="table"><table><thead><tr><th scope="col">Benchmark</th><th scope="col">Evaluation task</th><th scope="col">Metric</th></tr></thead>
-<tbody>${BENCHMARKS.map((b) => `<tr><th scope="row">${b.label}</th><td>${b.task}</td><td>${b.metric}</td></tr>`).join('')}</tbody></table></div>
+${table('Benchmarks', ['Benchmark', 'Evaluation task', 'Metric'], BENCHMARKS.map((b) => [b.label, b.task, b.metric]))}
+<p class="more"><a href="/badges">See every badge and what it measures</a></p>
 </section>
 ${installUrl ? `<section class="cta"><div><h2>Check every pull request.</h2><p>The app reports AI contributions on each pull request and flags agents that edit outside their permitted files. It reads contents and pull requests, and writes only check results.</p></div>${install(installUrl, 'button inverse')}</section>` : ''}
 </main>
 ${footer}`
 });
 
-export const messagePage = ({ title, body, installUrl }) => layout({
+export const messagePage = ({ title, body, installUrl, current }) => layout({
   title: `${title} · Kobi`,
   page: 'landing',
-  body: `<header class="nav"><a class="brand" href="/">${kobi()}Kobi</a><nav>${install(installUrl)}</nav></header>
+  body: `${header({ installUrl, current })}
 <main><section class="message"><h1>${esc(title)}</h1><p class="lead">${esc(body)}</p>${form({})}</section></main>`
 });
 
-const article = ({ title, description, body, installUrl }) => layout({
-  title: `${title} · Kobi`, description, page: 'landing',
-  body: `<header class="nav"><a class="brand" href="/">${kobi()}Kobi</a><nav>${install(installUrl)}</nav></header>
-<main><article class="prose"><h1>${title}</h1>${body}</article></main>${footer}`
+export const article = ({ title, description, body, installUrl, current, wide = false }) => layout({
+  title: `${title} · Kobi`, description, page: 'landing', current,
+  body: `${header({ installUrl, current })}
+<main><article class="prose${wide ? ' wide' : ''}"><h1>${title}</h1>${body}</article></main>${footer}`
 });
 
 const contact = (email) => (email
@@ -116,6 +150,8 @@ export const supportPage = ({ installUrl, email }) => article({
 <h3>My badge says "Repository not found"</h3>
 <p>The repository is private, renamed or misspelt. To publish the certificate of a private repository, install the app and commit <code>{"publicBadge": true}</code> as <code>.kobi/config.json</code>.</p>
 <h3>My badge is out of date</h3><p>With the app installed, a push updates the certificate within moments and the badge image within about 10 minutes. Without it, allow up to 10 minutes more.</p>
+<h3>A file badge says "File not listed"</h3>
+<p>The certificate lists up to 12 files, those with the most commits first. To choose them, set <code>documents</code> in <code>.kobi/config.json</code>.</p>
 <h3>A commit is attributed to the wrong side</h3>
 <p>Kobi reads commit authors and trailers such as <code>Co-authored-by</code>. AI use that nobody recorded appears as human, and commits whose email is not linked to a GitHub account are left unattributed.</p>
 <h3>A benchmark says "Not evaluated"</h3><p>Add labelled cases for it to <code>.kobi/evals.json</code>. Kobi never estimates a result.</p>
@@ -137,7 +173,7 @@ export const privacyPage = ({ installUrl, email, signs }) => article({
 <p>${signs ? 'This website has no database.' : 'Kobi has no database.'} Finished reports are kept for up to 24 hours, in server memory and in a temporary cache run by Vercel, the hosting provider. They contain commit identifiers, file names, counts and scores, but no author names or email addresses. Check results are stored by GitHub in your repository.</p>
 ${signs ? '<p>When the app is installed on a public repository, each push to the default branch also creates a signed certificate in Kobi Core, the registry that Kobi runs. It is public and has no set end date. It holds commit identifiers, account names, file names, AI tool names, scores and the files in <code>.kobi/</code>, but no author names, email addresses or commit messages. Private repositories are not sent to the registry.</p>\n' : ''}<p>When you choose, change or cancel a plan on GitHub Marketplace, GitHub tells Kobi. Kobi writes your GitHub account name, the plan and the type of change to its server logs, which Vercel stores for a limited time.</p>
 <h2>Who can see it</h2>
-<p>Certificates of public repositories are public. Results for a private repository appear only in its GitHub checks, unless the repository opts in to a public badge.</p>
+<p>Certificates of public repositories are public. Their provenance export also shows the GitHub account names of commit authors, which are read from GitHub each time and not kept. Results for a private repository appear only in its GitHub checks, unless the repository opts in to a public badge.</p>
 <h2>Website visitors</h2>
 <p>Kobi sets no cookies and uses no analytics. Your browser stores your light or dark mode choice. The site is hosted by Vercel, which processes request details such as IP addresses and keeps server logs, including error messages that can name a repository. Fonts load from Google, which receives your IP address.</p>
 <h2>Your choices</h2>
@@ -209,14 +245,14 @@ ${flags.length || r.configError ? `<section class="outline"><span class="lab">FL
 <span class="lab">EMBED</span>
 <div class="preview"><img src="${local}.svg" alt="Badge preview" height="65"></div>
 <div class="controls">
-<label>Badge<select id="embed-badge"><optgroup label="Contribution"><option value="">Score and human share</option><option value="?show=score">Score only</option><option value="?show=human">Human share only</option></optgroup><optgroup label="Benchmarks">${r.benchmarks.map((b) => `<option value="/${b.id}">${b.label}</option>`).join('')}</optgroup></select></label>
+<label>Badge<select id="embed-badge"><optgroup label="Contribution"><option value="">Score and human share</option><option value="?show=score">Score only</option><option value="?show=human">Human share only</option></optgroup><optgroup label="Benchmarks">${r.benchmarks.map((b) => `<option value="/${b.id}">${b.label}</option>`).join('')}</optgroup>${r.files.length ? `<optgroup label="One file">${r.files.map((f) => `<option value="?file=${esc(encodeURIComponent(f.path))}">${esc(f.path)}</option>`).join('')}</optgroup>` : ''}</select></label>
 <label>Theme<select id="embed-theme"><option value="">Light</option><option value="dark">Dark</option></select></label>
 <label>Format<select id="embed-format"><option value="md">Markdown</option><option value="html">HTML</option></select></label>
 </div>
 <code id="snippet">[![Kobi certificate](${esc(badge)}.svg)](${esc(link)})</code>
 <button class="chip gold" type="button" id="copy-snippet">Copy embed code</button>
 </section>
-<p class="hash mono soft">evidence sha256:${r.hash.slice(0, 16)}… · <a href="/api/audit/${esc(r.repo.fullName)}">JSON</a></p>
+<p class="hash mono soft">evidence sha256:${r.hash.slice(0, 16)}… · <a href="/api/audit/${esc(r.repo.fullName)}">JSON</a> · <a href="/api/prov/${esc(r.repo.fullName)}">PROV</a></p>
 </div></main>`
   });
 }

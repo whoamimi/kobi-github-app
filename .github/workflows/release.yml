@@ -1,0 +1,41 @@
+name: Release
+
+# Publishes the version in package.json once it reaches main: a release such as v0.2.0, and the tag v0 that workflows
+# using the Action follow. A version that is already out is left alone. Vercel deploys the website by itself.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(jq -r .version package.json)"
+          if gh release view "$version" > /dev/null 2>&1; then
+            echo "::notice::$version is already released."
+            exit
+          fi
+          gh release create "$version" --target "$GITHUB_SHA" --title "Kobi $version" --generate-notes
+          major="${version%%.*}"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$major" -f sha="$GITHUB_SHA" -F force=true --silent ||
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$major" -f sha="$GITHUB_SHA" --silent

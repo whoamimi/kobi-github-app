@@ -8,7 +8,7 @@ export const aiPercent = (humanShare) => `${100 - Math.round(humanShare * 100)}%
 export const formatDate = (iso) =>
   new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
 
-const THEMES = {
+export const THEMES = {
   blueprint: { bg: '#FFFFFF', fg: '#0B1230', mute: '#46527A', line: '#1752C9' },
   dark: { bg: '#0F1B46', fg: '#F2F5FF', mute: '#A9B6E0', line: '#4D86FF' },
   warn: { bg: '#FFD84D', fg: '#081028', mute: '#3A2D00', line: '#081028' },
@@ -35,7 +35,7 @@ function text(value, x, y, size, color, { weight = 700, spacing = 0 } = {}) {
   return { width, svg: `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}" textLength="${width.toFixed(1)}">${esc(value)}</text>` };
 }
 
-function pill({ theme: t, eyebrow, caption, value, share, withCap, label }) {
+export function pill({ theme: t, eyebrow, caption, value, share, withCap, label }) {
   const parts = [];
   let x = 66;
   if (eyebrow) {
@@ -76,6 +76,19 @@ export function reportBadge(report, { theme = 'blueprint', show = 'full' } = {})
     value: show !== 'human' && score,
     share: show !== 'score' ? share : undefined,
     label: `Kobi: ${report.status}. Reliability ${score}${report.score === null ? '' : ' of 10'}. ${share === null ? 'Contribution split unknown' : `${percent(share)} human, ${aiPercent(share)} AI`}.`
+  });
+}
+
+const short = (name, max) => { const c = [...name]; return c.length > max ? `${c.slice(0, max - 1).join('')}…` : name; };
+
+/** One file of a report, such as a blog post kept in the repository. */
+export function fileBadge(report, path, { theme = 'blueprint' } = {}) {
+  const file = report.files.find((f) => f.path === path);
+  if (!file) return messageBadge('File not listed', 'See the files on the certificate');
+  const share = file.humanShare;
+  return pill({
+    theme: THEMES[theme] ?? THEMES.blueprint, eyebrow: 'File record', caption: short(path.split('/').at(-1), 32), share,
+    label: `Kobi file record: ${path}, ${file.commits} commit${file.commits === 1 ? '' : 's'} read. ${share === null ? 'Contribution split unknown' : `${percent(share)} human, ${aiPercent(share)} AI`}.`
   });
 }
 

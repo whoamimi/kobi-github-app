@@ -2,11 +2,14 @@ name: Test
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call: # from release.yml, which covers pushes to main
 
 permissions:
   contents: read
+
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -18,12 +21,26 @@ jobs:
         node: [22, 26] # the oldest supported version, and the one production runs
     name: Node ${{ matrix.node }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
       - run: npm ci
       - run: npm test
+
+  action:
+    name: Action
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: kobi
+        uses: ./ # only warns when the live website cannot be reached
+      - env:
+          CHANGED: ${{ steps.kobi.outputs.changed }}
+        run: test "$CHANGED" = true && grep -q 'kobi:start' README.md

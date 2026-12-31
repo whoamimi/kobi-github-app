@@ -27,8 +27,8 @@ export function fakeGitHub({ commits = [], files = {}, isPrivate = false, instal
     if (pathname === base) return json({ full_name: 'acme/notes', html_url: 'https://github.com/acme/notes', default_branch: 'main', private: state.isPrivate });
     if (pathname === `${base}/commits`) {
       if (!state.commits.length) return json({}, 409);
-      const at = (Number(q.get('page')) - 1) * 100;
-      return json(state.commits.slice(at, at + 100));
+      const at = (Number(q.get('page') ?? 1) - 1) * 100;
+      return json(state.commits.slice(at, at + Number(q.get('per_page') ?? 100)));
     }
     if (pathname === `${base}/pulls`) return json((q.get('state') === 'closed' ? closedPulls : openPulls).slice((Number(q.get('page')) - 1) * 100, Number(q.get('page')) * 100));
     const listed = pathname.match(/^\/repos\/acme\/notes\/pulls\/(\d+)\/commits$/)?.[1];

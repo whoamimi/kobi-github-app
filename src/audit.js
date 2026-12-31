@@ -139,6 +139,25 @@ function fileHistories(details, globs) {
   return (documents.length || globs ? documents : all).sort((a, b) => b.commits - a.commits || a.path.localeCompare(b.path)).slice(0, 12);
 }
 
+/** The latest commits on a branch, or up to a commit. */
+export async function listCommits(gh, base, from, token) {
+  const { pages } = token ? LIMITS.token : LIMITS.anonymous;
+  const commits = [];
+  let truncated = false;
+  try {
+    for (let page = 1, ref = from; page <= pages; page++) {
+      const batch = await gh.request(`${base}/commits?sha=${encodeURIComponent(ref)}&per_page=100&page=${page}`, { token });
+      commits.push(...batch);
+      ref = commits[0]?.sha ?? ref; // pin to one snapshot while paging
+      truncated = batch.length === 100;
+      if (!truncated) break;
+    }
+  } catch (e) {
+    if (e.status !== 409) throw e; // 409: the repository has no commits yet
+  }
+  return { commits, truncated };
+}
+
 /**
  * Audits a repository's default branch.
  * With `publicOnly`, a private repository is reported as missing unless it opted in.
@@ -161,20 +180,7 @@ export async function auditRepo(gh, { owner, repo, token, publicOnly = true, now
     if (!cfg.config.publicBadge) throw new NotFound();
   }
 
-  let commits = [];
-  let truncated = false;
-  try {
-    for (let page = 1, ref = branch; page <= limits.pages; page++) {
-      const batch = await gh.request(`${base}/commits?sha=${encodeURIComponent(ref)}&per_page=100&page=${page}`, { token });
-      commits.push(...batch);
-      ref = commits[0]?.sha ?? ref; // pin to one snapshot while paging
-      truncated = batch.length === 100;
-      if (!truncated) break;
-    }
-  } catch (e) {
-    if (e.status !== 409) throw e; // 409: the repository has no commits yet
-  }
-
+  const { commits, truncated } = await listCommits(gh, base, branch, token);
   const head = commits[0]?.sha ?? null;
   const classified = commits.map(classifyCommit);
   let evals = null;

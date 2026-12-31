@@ -1,6 +1,6 @@
 {
   "name": "kobi-github-app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "UNLICENSED",
   "description": "GitHub App that scores and badges the human / AI contribution history of a repository.",

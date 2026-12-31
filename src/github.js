@@ -56,6 +56,11 @@ export class GitHub {
     return token;
   }
 
+  /** Drops a token that may not match what the installation can now reach. */
+  forgetToken(id) {
+    this.#tokens.delete(id);
+  }
+
   /** Installation token when the app is installed, else the shared token, else anonymous. */
   async tokenFor(owner, repo) {
     if (this.appId && this.privateKey) {

@@ -23,7 +23,7 @@ npm test
 
 ## Deploy
 
-Kobi is set up for Vercel: import the repository and deploy, with no build settings to change. Pushes to `main` go to production. Add these environment variables to the project, then redeploy:
+Kobi is set up for Vercel: import the repository and deploy, with no build settings to change. Pushes to `main` go to production, and a changed version in `package.json` is [released](#releases). Add these environment variables to the project, then redeploy:
 
 - `PUBLIC_URL`: the production address
 - `GITHUB_TOKEN`: see `.env.example`
@@ -51,7 +51,26 @@ Add an organisation name as a second argument to register it there. The script o
 | Pull requests | Read | Commits in a pull request |
 | Checks | Write | Posting results |
 
-Events: `push`, `pull_request`, `repository`, `check_run`.
+Events: `push`, `pull_request`, `repository`, `check_run`. GitHub also sends `installation` and `installation_repositories` to every app.
+
+When the app is installed, or repositories are added to it, up to five of them get a provenance check on their latest commit. The rest get theirs on the next push. When repositories are removed, their cached reports are dropped.
+
+## GitHub Action
+
+[action.yml](action.yml) writes badges into a README, and can require a minimum score. It runs in the user's own workflow, because the app cannot change files. The website explains it at `/guides/github`.
+
+```yaml
+- uses: actions/checkout@v7
+- uses: whoamimi/kobi-github-app@v0
+  with:
+    badges: full, citations
+```
+
+## Releases
+
+To release, raise the version with `npm version minor --no-git-tag-version` and merge into `main`. The [Release workflow](.github/workflows/release.yml) then runs the tests, creates the release and moves the tag `v0`, which workflows using the Action follow. Merges that keep the version release nothing. The app needs no release: every installation uses what is deployed.
+
+Actions are pinned to commit IDs, and Dependabot proposes updates each week.
 
 ## Signed certificates
 
@@ -71,13 +90,21 @@ Without them, nothing changes. When Kobi Core cannot be reached, the check compl
 | Address | Result |
 |---|---|
 | `/badge/OWNER/REPO.svg` | Score and human share. Options: `?show=score`, `?show=human`, `?theme=dark` |
+| `/badge/OWNER/REPO.svg?file=PATH` | Human share of one file, such as a post. The file must be listed on the certificate |
 | `/badge/OWNER/REPO/BENCHMARK.svg` | One benchmark: `attribution`, `provenance`, `citations`, `authorisation`, `disclosure`, `reproducibility`, `tamper`, `uncertainty` |
 | `/c/OWNER/REPO` | Certificate page |
 | `/api/audit/OWNER/REPO` | The same data as JSON |
+| `/api/prov/OWNER/REPO` | The commit history as PROV-JSON, for public repositories |
+
+Every badge, with a preview and what it measures, is at `/badges`. The samples of signed certificate badges there must match what Kobi Core draws, so update `src/catalogue.js` when `kobi/badges.py` changes.
 
 Results are cached for 10 minutes. With the app installed, a push refreshes them at once. Badge images are also cached by Vercel and by GitHub's image proxy, for up to 5 minutes each.
 
 On Vercel, all servers share one cache, the [Runtime Cache](https://vercel.com/docs/runtime-cache). It needs no setup. If its monthly allowance runs out, each server falls back to its own memory, and results can then lag by 10 minutes after a push.
+
+## Provenance model
+
+`/api/prov` follows the W3C's [PROV-DM](https://www.w3.org/TR/prov-dm/). A commit is an entity, making it is an activity, and people and AI tools are agents. The history is a bundle, whose own provenance says that Kobi made it. `/services` lists the full mapping, and `src/prov.js` makes it.
 
 ## How commits are attributed
 

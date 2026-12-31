@@ -1,11 +1,14 @@
 import { readFile } from 'node:fs/promises';
-import { auditRepo, NotFound } from './audit.js';
-import { benchmarkBadge, messageBadge, reportBadge } from './badge.js';
+import { auditRepo, listCommits, NotFound } from './audit.js';
+import { benchmarkBadge, fileBadge, messageBadge, reportBadge } from './badge.js';
 import { createCache } from './cache.js';
+import { sampleBadge } from './catalogue.js';
 import { createCertifier } from './core.js';
 import { GitHub } from './github.js';
+import { badgesPage, githubGuide, guidesPage, servicesPage, wordpressGuide } from './guides.js';
 import { certificatePage, landingPage, messagePage, privacyPage, supportPage } from './pages.js';
-import { handleWebhook, validSignature } from './webhooks.js';
+import { provenance } from './prov.js';
+import { affectedRepos, handleWebhook, validSignature } from './webhooks.js';
 
 const FRESH = 10 * 60e3;
 const MISSING = 60e3;
@@ -37,6 +40,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
   });
   const installUrl = env.GITHUB_APP_SLUG ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new` : null;
   const certify = createCertifier({ url: env.KOBI_CORE_URL, apiKey: env.KOBI_API_KEY, fetch, log });
+  const coreUrl = certify ? env.KOBI_CORE_URL.replace(/\/+$/, '') : null;
   const cache = createCache({ shared: sharedCache, now, log });
   const inflight = new Map();
 
@@ -108,8 +112,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     if (!validSignature(env.GITHUB_WEBHOOK_SECRET, body, req.headers.get('x-hub-signature-256'))) return json({ error: 'invalid signature' }, 401);
     let payload;
     try { payload = JSON.parse(body); } catch { return json({ error: 'expected a JSON payload' }, 400); }
-    const name = payload.repository?.full_name?.toLowerCase();
-    if (name) await invalidate(name);
+    await Promise.all(affectedRepos(payload).map((name) => invalidate(name.toLowerCase())));
     // GitHub waits 10 seconds for a reply. Opening the check comes first, so a failure to do that still shows in
     // GitHub's delivery log, where it can be redelivered. The audit follows, and reports its own failure on the check.
     try {
@@ -139,6 +142,11 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     if (req.method !== 'GET' && req.method !== 'HEAD') return json({ error: 'method not allowed' }, 405);
 
     if (path === '/') return html(landingPage({ installUrl }));
+    if (path === '/badges') return html(badgesPage({ installUrl, publicUrl: origin(req), coreUrl }));
+    if (path === '/guides') return html(guidesPage({ installUrl }));
+    if (path === '/guides/wordpress') return html(wordpressGuide({ installUrl, publicUrl: origin(req) }));
+    if (path === '/guides/github') return html(githubGuide({ installUrl, publicUrl: origin(req), coreUrl }));
+    if (path === '/services') return html(servicesPage({ installUrl, publicUrl: origin(req), coreUrl }));
     if (path === '/support') return html(supportPage({ installUrl, email: env.SUPPORT_EMAIL }));
     if (path === '/privacy') return html(privacyPage({ installUrl, email: env.SUPPORT_EMAIL, signs: Boolean(certify) }));
     if (path === '/healthz') return reply('ok', 'text/plain');
@@ -153,13 +161,18 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     const [, kind, ...rest] = path.split('/');
     const query = { theme: url.searchParams.get('theme') ?? undefined, show: url.searchParams.get('show') ?? undefined };
 
+    if (kind === 'badges' && rest.length === 1 && path.endsWith('.svg')) {
+      const sample = sampleBadge(rest[0].slice(0, -4));
+      if (sample) return svg(sample, 3600);
+    }
+
     if (kind === 'badge' && (rest.length === 2 || rest.length === 3) && path.endsWith('.svg')) {
       rest[rest.length - 1] = rest.at(-1).slice(0, -4);
       const target = parseRepo(rest.slice(0, 2).join('/'));
       try {
         if (!target) throw new NotFound();
         const report = await lookup(target);
-        if (rest.length === 2) return svg(reportBadge(report, query));
+        if (rest.length === 2) return svg(url.searchParams.has('file') ? fileBadge(report, url.searchParams.get('file'), query) : reportBadge(report, query));
         const bench = report.benchmarks.find((b) => b.id === rest[2]);
         return svg(bench ? benchmarkBadge(bench, query) : messageBadge('Unknown benchmark', 'Check the badge address'));
       } catch (e) {
@@ -177,6 +190,24 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
       } catch (e) {
         const { status, title, body } = explain(e);
         return kind === 'c' ? html(messagePage({ title, body, installUrl }), status) : json({ error: title }, status);
+      }
+    }
+    if (kind === 'api' && rest[0] === 'prov' && rest.length === 3) {
+      const target = parseRepo(rest.slice(1).join('/'));
+      try {
+        if (!target) throw new NotFound();
+        const report = await lookup(target);
+        const [owner, repo] = report.repo.fullName.split('/');
+        const base = `/repos/${report.repo.fullName}`;
+        const token = await gh.tokenFor(owner, repo);
+        // The export names accounts. A private repository that shares its certificate has not agreed to that.
+        if ((await gh.request(base, { token })).private) throw new NotFound();
+        // Read again, up to the same commit, because reports are cached without account names.
+        const { commits } = report.repo.head ? await listCommits(gh, base, report.repo.head, token) : { commits: [] };
+        return json(provenance(report, commits, origin(req)));
+      } catch (e) {
+        const { status, title } = explain(e);
+        return json({ error: title }, status);
       }
     }
     return html(messagePage({ title: 'Page not found', body: 'There is nothing at this address.', installUrl }), 404);
