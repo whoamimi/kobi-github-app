@@ -147,7 +147,7 @@ export async function auditRepo(gh, { owner, repo, token, publicOnly = true, now
   const lines = lineTotals(details);
   const boundary = config.agents ? checkBoundaries(details, config.agents) : null;
   const benchmarks = runBenchmarks(evals, boundary && { edits: boundary.edits, violations: boundary.violations.length });
-  const tools = {};
+  const tools = Object.create(null); // keys come from commit messages
   for (const c of classified) if (c.tool) tools[c.tool] = (tools[c.tool] ?? 0) + 1;
 
   const evidence = JSON.stringify([meta.full_name, classified.map((c) => [c.sha, c.kind, c.tool])]);

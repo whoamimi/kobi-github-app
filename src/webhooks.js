@@ -52,7 +52,13 @@ export function pullCheck(p) {
     notes.push('| Commit | Tool | Files outside the boundary |', '|---|---|---|',
       ...b.violations.slice(0, 50).map((v) => `| ${v.sha.slice(0, 7)} | ${cell(v.tool)} | ${v.paths.slice(0, 5).map(cell).join(', ')}${v.paths.length > 5 ? ` and ${v.paths.length - 5} more` : ''} |`));
   } else if (b && !b.complete) {
-    notes.push('This pull request is too large to check every AI commit against the agent boundary.');
+    // GitHub lets neutral satisfy a required check, so anything softer would let a large change skip the policy.
+    conclusion = 'failure';
+    title = 'Too large to check against the agent boundary';
+    notes.push('No violation was found in the part Kobi could read, but GitHub does not list every commit or file of a change this large. Split the pull request, or review it by hand.');
+  } else if (b && !b.edits) {
+    conclusion = 'success';
+    notes.push('No AI commits to check against the agent boundary.');
   } else if (b) {
     conclusion = 'success';
     notes.push(`All ${b.edits} AI commits stayed inside the permitted boundary.`);
@@ -71,26 +77,32 @@ export async function handleWebhook(event, payload, { gh, publicUrl, log = conso
   if (!fullName || !installation) return 'ignored';
   const [owner, repo] = fullName.split('/');
 
-  let job = null;
+  let job = null; // { push, pulls }
   if (event === 'push' && !payload.deleted && payload.ref === `refs/heads/${payload.repository.default_branch}`) job = { push: true };
   if (event === 'pull_request' && ['opened', 'reopened', 'synchronize', 'edited'].includes(payload.action)) {
     // "edited" matters only when the base branch, and so the policy, changed.
-    if (payload.action !== 'edited' || payload.changes?.base) job = { pull: payload.pull_request };
+    if (payload.action !== 'edited' || payload.changes?.base) job = { pulls: [payload.pull_request] };
   }
   if (event === 'check_run' && payload.action === 'rerequested') {
-    const pull = payload.check_run.pull_requests?.[0];
-    job = payload.check_run.name === 'Kobi / agent boundary' ? pull && { pull } : { push: true };
+    const pulls = payload.check_run.pull_requests?.slice(0, 1) ?? [];
+    job = payload.check_run.name === 'Kobi / agent boundary' ? { pulls } : { push: true };
   }
-  if (!job) return 'ignored';
+  // "Re-run all checks". GitHub sends this to every app that can write checks, without a subscription.
+  if (event === 'check_suite' && payload.action === 'rerequested') {
+    const { head_branch: branch, pull_requests: pulls = [] } = payload.check_suite;
+    job = { push: branch === payload.repository.default_branch, pulls: pulls.slice(0, 1) };
+  }
+  if (!job?.push && !job?.pulls?.length) return 'ignored';
 
   const token = await gh.installationToken(installation);
   const post = (name, sha, check) => gh.request(`/repos/${fullName}/check-runs`, {
     method: 'POST', token, body: { name, head_sha: sha, status: 'completed', ...check }
   });
-  if (job.pull) {
-    const result = await auditPull(gh, { fullName, number: job.pull.number, baseSha: job.pull.base.sha, token });
-    await post('Kobi / agent boundary', job.pull.head.sha, pullCheck(result));
-  } else {
+  for (const pull of job.pulls ?? []) {
+    const result = await auditPull(gh, { fullName, number: pull.number, baseSha: pull.base.sha, token });
+    await post('Kobi / agent boundary', pull.head.sha, pullCheck(result));
+  }
+  if (job.push) {
     // Check runs are visible only to people who can already read the repository.
     const report = await auditRepo(gh, { owner, repo, token, publicOnly: false });
     if (!report.repo.head) return 'ignored';

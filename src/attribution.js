@@ -53,7 +53,12 @@ export function classifyCommit(c) {
   if (authorTool && !aiderDriver) {
     return { ...base, kind: 'ai', tool: authorTool, accountable: humanCoAuthor, evidence: `Authored by ${authorTool}` };
   }
+  const footer = message.match(FOOTER);
+  const footerTool = footer && (matchAgent({ name: footer[1] }) ?? footer[1]);
   if (c.author?.type === 'Bot' || /\[bot\]/i.test(`${author.name}${author.email}`)) {
+    // An agent run from a workflow commits as that workflow's bot, and only its trailer names the agent.
+    const botTool = lines.map(matchAgent).find(Boolean) ?? footerTool;
+    if (botTool) return { ...base, kind: 'ai', tool: botTool, accountable: humanCoAuthor, evidence: `Automation account declaring ${botTool}` };
     return { ...base, kind: 'automation', evidence: 'Automation account' };
   }
 
@@ -65,10 +70,7 @@ export function classifyCommit(c) {
       if (tool) { evidence = `${t.key} trailer`; break; }
     }
   }
-  if (!tool) {
-    const footer = message.match(FOOTER);
-    if (footer) { tool = matchAgent({ name: footer[1] }) ?? footer[1]; evidence = 'Generated-with footer'; }
-  }
+  if (!tool && footerTool) { tool = footerTool; evidence = 'Generated-with footer'; }
   if (tool) return { ...base, kind: 'assisted', tool, accountable: Boolean(c.author?.login), evidence };
 
   if (c.author?.login) return { ...base, kind: 'human', evidence: 'Linked account, no AI marker' };

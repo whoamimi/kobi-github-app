@@ -23,6 +23,14 @@ test('classifies commits from declared evidence', () => {
   assert.equal(kind({ name: 'Jane (aider)' }), 'assisted');
 });
 
+test('an agent committing through a bot account is still an agent', () => {
+  const bot = { login: 'github-actions[bot]', type: 'Bot', name: 'github-actions[bot]', email: 'x[bot]@users.noreply.github.com' };
+  const c = classifyCommit(commit({ ...bot, message: 'x\n\nCo-authored-by: Claude <noreply@anthropic.com>' }));
+  assert.deepEqual([c.kind, c.tool, c.accountable], ['ai', 'Claude', false]);
+  assert.equal(kind({ ...bot, message: 'x\n\nGenerated with [Claude Code](https://claude.com)' }), 'ai');
+  assert.equal(kind({ ...bot, message: 'x\n\nGenerated-by: release-script' }), 'automation');
+});
+
 test('does not mistake people or prose for AI tools', () => {
   assert.equal(kind({ name: 'Claude Monet', email: 'claude@monet.fr', login: 'cmonet' }), 'human');
   assert.equal(kind({ message: 'x\n\nCo-authored-by: Claude Monet <claude@monet.fr>' }), 'human');

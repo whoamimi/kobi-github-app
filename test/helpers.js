@@ -14,14 +14,14 @@ export function commit({ sha = (++n).toString(16).padStart(40, '0'), message = '
 export const claude = (o) => commit({ login: 'claude', name: 'Claude', email: 'noreply@anthropic.com', ...o });
 
 /** A stand-in for api.github.com serving one repository, acme/notes. */
-export function fakeGitHub({ commits = [], files = {}, isPrivate = false, installed = false, pull = [], fail = null } = {}) {
+export function fakeGitHub({ commits = [], files = {}, isPrivate = false, installed = false, pull = [], fail = null, suspended = false } = {}) {
   const state = { calls: [], checks: [], commits, files, isPrivate, fail };
   const fetch = async (url, init) => {
     const { pathname, searchParams: q } = new URL(url);
     state.calls.push(pathname);
     const json = (body, status = 200, headers) => new Response(JSON.stringify(body), { status, headers });
     if (state.fail) return json({}, state.fail.status, state.fail.headers);
-    if (pathname === '/app/installations/7/access_tokens') return json({ token: 't', expires_at: '2999-01-01T00:00:00Z' });
+    if (pathname === '/app/installations/7/access_tokens') return suspended ? json({}, 403) : json({ token: 't', expires_at: '2999-01-01T00:00:00Z' });
     const base = '/repos/acme/notes';
     if (pathname === `${base}/installation`) return installed ? json({ id: 7 }) : json({}, 404);
     if (pathname === base) return json({ full_name: 'acme/notes', html_url: 'https://github.com/acme/notes', default_branch: 'main', private: state.isPrivate });

@@ -37,6 +37,11 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
 
   async function lookup({ owner, repo }) {
     const key = `${owner}/${repo}`.toLowerCase();
+    // The privacy policy promises reports are gone after a day. Entries are in age order.
+    for (const [k, { at }] of cache) {
+      if (now() - at < STALE) break;
+      cache.delete(k);
+    }
     const hit = cache.get(key);
     const age = hit ? now() - hit.at : Infinity;
     if (hit && age < (hit.report ? FRESH : MISSING)) {

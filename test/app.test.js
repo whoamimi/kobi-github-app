@@ -140,3 +140,38 @@ test('Marketplace plan changes are logged', async () => {
   assert.equal(res.status, 200);
   assert.deepEqual(lines, ['Marketplace plan cancelled: acme (Free)']);
 });
+
+test('a pull request too large to check in full fails closed', async () => {
+  const base = { '.kobi/config.json@base': policy };
+  const files = Array.from({ length: 300 }, (_, i) => ({ filename: `docs/${i}.md`, status: 'modified' }));
+  const check = await pr([claude({ files })], base)();
+  assert.equal(check.conclusion, 'failure');
+  assert.match(check.output.title, /Too large/);
+  // Size alone is no reason to fail when no AI commit is involved.
+  assert.equal((await pr([commit({ files })], base)()).conclusion, 'success');
+});
+
+test('"Re-run all checks" repeats the checks for that commit', async () => {
+  const { fetch, state } = fakeGitHub({ commits: history(), pull: [claude()], installed: true });
+  const app = createApp({ fetch, env: appEnv });
+  const suite = (head_branch, pull_requests) => app(delivery('check_suite', { action: 'rerequested', check_suite: { head_branch, pull_requests } }));
+  await suite('main', []);
+  await suite('feature', [{ number: 5, head: { sha: 'head' }, base: { sha: 'base' } }]);
+  await suite('feature', []);
+  assert.deepEqual(state.checks.map((c) => c.name), ['Kobi / provenance', 'Kobi / agent boundary']);
+});
+
+test('a suspended installation does not break public certificates', async () => {
+  const gh = fakeGitHub({ commits: history(), installed: true, suspended: true });
+  assert.equal((await get(createApp({ fetch: gh.fetch, env: appEnv }), '/c/acme/notes')).status, 200);
+});
+
+test('reports older than a day are dropped, even through an outage', async () => {
+  let time = Date.parse('2026-12-10');
+  const { fetch, state } = fakeGitHub({ commits: history() });
+  const app = createApp({ fetch, now: () => time, log: quiet });
+  await get(app, '/c/acme/notes');
+  time += 25 * 3600e3;
+  state.fail = { status: 500 };
+  assert.equal((await get(app, '/c/acme/notes')).status, 502);
+});
