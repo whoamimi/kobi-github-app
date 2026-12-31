@@ -88,6 +88,7 @@ test('globs and agent policy', () => {
   assert.ok(agentMayEdit('src/a.js', agents));
   assert.ok(!agentMayEdit('data/a.csv', agents));
   assert.ok(!agentMayEdit('.kobi/config.json', agents));
+  assert.ok(!agentMayEdit('.kobi/evals.json', agents));
   for (const bad of ['{', '[]', '{"agents":{}}', '{"publicBadge":"yes"}', '{"agents":{"deny":["*a*a*a*a*a*a*a"]}}']) assert.throws(() => parseConfig(bad));
 });
 

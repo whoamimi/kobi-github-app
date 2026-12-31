@@ -174,10 +174,11 @@ export async function auditRepo(gh, { owner, repo, token, publicOnly = true, now
 }
 
 /** Audits the commits of one pull request against the policy on its base branch. */
-export async function auditPull(gh, { fullName, number, baseSha, token }) {
+export async function auditPull(gh, { fullName, number, baseRef, token }) {
   const base = `/repos/${fullName}`;
-  // From the base, never the head: a pull request must not loosen its own limits.
-  const { config, configError } = await readConfig(gh, base, baseSha, token);
+  // From the base, never the head: a pull request must not loosen its own limits. Read at the
+  // branch's tip, because the base commit GitHub records can predate a tightened policy.
+  const { config, configError } = await readConfig(gh, base, `refs/heads/${baseRef}`, token);
   const commits = [];
   for (let page = 1; page <= 3; page++) {
     const batch = await gh.request(`${base}/pulls/${number}/commits?per_page=100&page=${page}`, { token });

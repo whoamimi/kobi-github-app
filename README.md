@@ -113,7 +113,7 @@ Agent authorisation is measured from real commits instead when the repository de
 
 Optional, in `.kobi/config.json` ([example](examples/config.json)):
 
-- `agents.allow`, `agents.deny`: globs for the files AI commits may edit. Agents can never edit `.kobi/config.json` itself. Pull requests are judged by the policy on their base branch.
+- `agents.allow`, `agents.deny`: globs for the files AI commits may edit. Once either is set, agents can never edit `.kobi/config.json` or `.kobi/evals.json`. Pull requests are judged by the current policy on their base branch, so re-run the check after changing it.
 - `documents`: globs for the files listed on the certificate. Defaults to common document formats.
 - `publicBadge`: set to `true` to publish the certificate of a **private** repository. Until then it is reported as not found, and results appear only in GitHub checks.
 

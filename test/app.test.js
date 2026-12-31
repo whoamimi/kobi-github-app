@@ -96,7 +96,7 @@ test('a push refreshes the cache and posts a provenance check', async () => {
 const pr = (pull, files) => async () => {
   const gh = fakeGitHub({ pull, files, installed: true });
   const app = createApp({ fetch: gh.fetch, env: appEnv });
-  const res = await app(delivery('pull_request', { action: 'opened', pull_request: { number: 5, head: { sha: 'head' }, base: { sha: 'base' } } }));
+  const res = await app(delivery('pull_request', { action: 'opened', pull_request: { number: 5, head: { sha: 'head' }, base: { ref: 'base', sha: 'old' } } }));
   assert.equal(res.status, 200);
   return gh.state.checks[0];
 };
@@ -104,16 +104,19 @@ const policy = '{"agents":{"allow":["docs/**"]}}';
 
 test('pull request checks enforce the base branch policy on AI commits', async () => {
   const outside = [{ filename: 'src/x.js', status: 'modified' }];
-  assert.equal((await pr([claude()], { '.kobi/config.json@base': policy })()).conclusion, 'success');
-  assert.equal((await pr([commit({ files: outside })], { '.kobi/config.json@base': policy })()).conclusion, 'success');
+  assert.equal((await pr([claude()], { '.kobi/config.json@refs/heads/base': policy })()).conclusion, 'success');
+  assert.equal((await pr([commit({ files: outside })], { '.kobi/config.json@refs/heads/base': policy })()).conclusion, 'success');
   // The head loosens the policy; the base must still win.
-  const bad = await pr([claude({ files: outside })], { '.kobi/config.json@base': policy, '.kobi/config.json@head': '{"agents":{"allow":["**"]}}' })();
+  const bad = await pr([claude({ files: outside })], { '.kobi/config.json@refs/heads/base': policy, '.kobi/config.json@head': '{"agents":{"allow":["**"]}}' })();
   assert.equal(bad.conclusion, 'failure');
   assert.match(bad.output.summary, /src\/x\.js/);
-  const renamed = await pr([claude({ files: [{ filename: 'docs/x.js', previous_filename: 'src/x.js', status: 'renamed' }] })], { '.kobi/config.json@base': policy })();
+  const renamed = await pr([claude({ files: [{ filename: 'docs/x.js', previous_filename: 'src/x.js', status: 'renamed' }] })], { '.kobi/config.json@refs/heads/base': policy })();
   assert.equal(renamed.conclusion, 'failure');
+  // The base branch tightened its policy after the pull request opened.
+  const tightened = { '.kobi/config.json@old': '{"agents":{"allow":["**"]}}', '.kobi/config.json@refs/heads/base': policy };
+  assert.equal((await pr([claude({ files: outside })], tightened)()).conclusion, 'failure');
   assert.equal((await pr([claude()], {})()).conclusion, 'neutral');
-  assert.equal((await pr([claude()], { '.kobi/config.json@base': '{' })()).conclusion, 'failure');
+  assert.equal((await pr([claude()], { '.kobi/config.json@refs/heads/base': '{' })()).conclusion, 'failure');
 });
 
 test('the Vercel entry point serves the app', async () => {
@@ -142,7 +145,7 @@ test('Marketplace plan changes are logged', async () => {
 });
 
 test('a pull request too large to check in full fails closed', async () => {
-  const base = { '.kobi/config.json@base': policy };
+  const base = { '.kobi/config.json@refs/heads/base': policy };
   const files = Array.from({ length: 300 }, (_, i) => ({ filename: `docs/${i}.md`, status: 'modified' }));
   const check = await pr([claude({ files })], base)();
   assert.equal(check.conclusion, 'failure');
@@ -156,7 +159,7 @@ test('"Re-run all checks" repeats the checks for that commit', async () => {
   const app = createApp({ fetch, env: appEnv });
   const suite = (head_branch, pull_requests) => app(delivery('check_suite', { action: 'rerequested', check_suite: { head_branch, pull_requests } }));
   await suite('main', []);
-  await suite('feature', [{ number: 5, head: { sha: 'head' }, base: { sha: 'base' } }]);
+  await suite('feature', [{ number: 5, head: { sha: 'head' }, base: { ref: 'base', sha: 'old' } }]);
   await suite('feature', []);
   assert.deepEqual(state.checks.map((c) => c.name), ['Kobi / provenance', 'Kobi / agent boundary']);
 });

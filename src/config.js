@@ -49,8 +49,8 @@ export function matchesGlob(path, glob) {
 
 export const matchesAny = (path, globs) => globs.some((g) => matchesGlob(path, g));
 
-/** Agents may never edit the policy that constrains them. */
+/** Agents may never edit the policy that constrains them, or the cases their benchmarks are computed from. */
 export function agentMayEdit(path, { allow, deny }) {
-  if (path === CONFIG_PATH || matchesAny(path, deny)) return false;
+  if (path === CONFIG_PATH || path === EVALS_PATH || matchesAny(path, deny)) return false;
   return allow ? matchesAny(path, allow) : true;
 }

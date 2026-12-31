@@ -99,7 +99,7 @@ export async function handleWebhook(event, payload, { gh, publicUrl, log = conso
     method: 'POST', token, body: { name, head_sha: sha, status: 'completed', ...check }
   });
   for (const pull of job.pulls ?? []) {
-    const result = await auditPull(gh, { fullName, number: pull.number, baseSha: pull.base.sha, token });
+    const result = await auditPull(gh, { fullName, number: pull.number, baseRef: pull.base.ref, token });
     await post('Kobi / agent boundary', pull.head.sha, pullCheck(result));
   }
   if (job.push) {
