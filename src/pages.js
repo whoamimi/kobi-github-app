@@ -126,7 +126,7 @@ export const supportPage = ({ installUrl, email }) => article({
 <p>Open your GitHub settings, choose Applications, then Installed GitHub Apps, and select Configure next to Kobi. Uninstalling ends its access at once.</p>`
 });
 
-export const privacyPage = ({ installUrl, email }) => article({
+export const privacyPage = ({ installUrl, email, signs }) => article({
   title: 'Privacy policy', installUrl, description: 'What Kobi reads from GitHub, how long it keeps it, and who can see it.',
   body: `<p>Last updated 31 December 2026.</p>
 <h2>What Kobi reads</h2>
@@ -134,8 +134,8 @@ export const privacyPage = ({ installUrl, email }) => article({
 <h2>How it is used</h2>
 <p>Only to produce certificates, badges and check results. Kobi does not sell data, use it for advertising, or train AI models with it.</p>
 <h2>What is kept</h2>
-<p>Kobi has no database. Finished reports are kept for up to 24 hours, in server memory and in a temporary cache run by Vercel, the hosting provider. They contain commit identifiers, file names, counts and scores, but no author names or email addresses. Check results are stored by GitHub in your repository.</p>
-<p>When you choose, change or cancel a plan on GitHub Marketplace, GitHub tells Kobi. Kobi writes your GitHub account name, the plan and the type of change to its server logs, which Vercel stores for a limited time.</p>
+<p>${signs ? 'This website has no database.' : 'Kobi has no database.'} Finished reports are kept for up to 24 hours, in server memory and in a temporary cache run by Vercel, the hosting provider. They contain commit identifiers, file names, counts and scores, but no author names or email addresses. Check results are stored by GitHub in your repository.</p>
+${signs ? '<p>When the app is installed on a public repository, each push to the default branch also creates a signed certificate in Kobi Core, the registry that Kobi runs. It is public and has no set end date. It holds commit identifiers, account names, file names, AI tool names, scores and the files in <code>.kobi/</code>, but no author names, email addresses or commit messages. Private repositories are not sent to the registry.</p>\n' : ''}<p>When you choose, change or cancel a plan on GitHub Marketplace, GitHub tells Kobi. Kobi writes your GitHub account name, the plan and the type of change to its server logs, which Vercel stores for a limited time.</p>
 <h2>Who can see it</h2>
 <p>Certificates of public repositories are public. Results for a private repository appear only in its GitHub checks, unless the repository opts in to a public badge.</p>
 <h2>Website visitors</h2>

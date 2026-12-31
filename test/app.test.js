@@ -297,3 +297,38 @@ test('rebase-merged pull requests count towards the review signal', async () => 
   // Without a token Kobi spends one request on this, so it credits only the commit GitHub names.
   assert.equal(await review({}), '2 of 6 commits');
 });
+
+test('a push to a public repository links a signed certificate, when Kobi Core is set up', async () => {
+  const env = { ...appEnv, KOBI_CORE_URL: 'https://core.test/', KOBI_API_KEY: 'key' };
+  const run = async ({ isPrivate = false, answer = () => Response.json({ id: 'KOBI-2026-1231-0123456789AB' }, { status: 201 }), settings = env } = {}) => {
+    const gh = fakeGitHub({ commits: history(), installed: true, isPrivate });
+    const sent = [];
+    const fetch = async (url, init) => {
+      if (!String(url).startsWith('https://core.test')) return gh.fetch(url, init);
+      sent.push({ url, auth: init.headers.authorization, body: JSON.parse(init.body) });
+      return answer();
+    };
+    const repository = { full_name: 'acme/notes', default_branch: 'main', private: isPrivate };
+    await hookApp({ fetch, env: settings, log: quiet })(delivery('push', { ref: 'refs/heads/main', after: gh.state.commits[0].sha, repository }));
+    const [check] = gh.state.checks;
+    assert.equal(check.status, 'completed');
+    assert.match(check.output.title, /Human 92%/);
+    return { sent, summary: check.output.summary };
+  };
+
+  const ok = await run();
+  assert.deepEqual(ok.sent, [{ url: 'https://core.test/v1/certificates', auth: 'Bearer key', body: { repository: 'acme/notes' } }]);
+  assert.ok(ok.summary.includes('[KOBI-2026-1231-0123456789AB](https://core.test/v1/certificates/KOBI-2026-1231-0123456789AB/report.html)'));
+
+  assert.equal((await run({ isPrivate: true })).sent.length, 0);
+  assert.equal((await run({ settings: appEnv })).sent.length, 0);
+  for (const answer of [() => Response.json({}, { status: 503 }), () => Response.json({ id: 'x](https://evil.test)' }), () => { throw new Error('down'); }]) {
+    assert.doesNotMatch((await run({ answer })).summary, /Signed certificate/);
+  }
+});
+
+test('the privacy page mentions the registry only when certificates are signed', async () => {
+  const page = async (env) => (await get(createApp({ env }), '/privacy')).text();
+  assert.doesNotMatch(await page({}), /registry/);
+  assert.match(await page({ KOBI_CORE_URL: 'https://core.test', KOBI_API_KEY: 'key' }), /registry/);
+});
