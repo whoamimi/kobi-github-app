@@ -115,25 +115,26 @@ export const supportPage = ({ installUrl, email }) => article({
 <h2>Common questions</h2>
 <h3>My badge says "Repository not found"</h3>
 <p>The repository is private, renamed or misspelt. To publish the certificate of a private repository, install the app and commit <code>{"publicBadge": true}</code> as <code>.kobi/config.json</code>.</p>
-<h3>My badge is out of date</h3><p>Results can lag by up to 15 minutes.</p>
+<h3>My badge is out of date</h3><p>With the app installed, a push updates the certificate within moments and the badge image within about 10 minutes. Without it, allow up to 10 minutes more.</p>
 <h3>A commit is attributed to the wrong side</h3>
 <p>Kobi reads commit authors and trailers such as <code>Co-authored-by</code>. AI use that nobody recorded appears as human, and commits whose email is not linked to a GitHub account are left unattributed.</p>
 <h3>A benchmark says "Not evaluated"</h3><p>Add labelled cases for it to <code>.kobi/evals.json</code>. Kobi never estimates a result.</p>
 <h3>A pull request check failed</h3>
 <p>An AI commit changed a file that the base branch's <code>.kobi/config.json</code> does not permit, or one of the two protected files in <code>.kobi/</code>. The check lists the commits and files. It also fails when the configuration is invalid, or when the pull request is too large to check in full.</p>
+<h3>A check says "Kobi could not finish this check"</h3><p>GitHub was unavailable or did not return everything Kobi needed. Open the check and choose Re-run.</p>
 <h3>How do I uninstall Kobi?</h3>
 <p>Open your GitHub settings, choose Applications, then Installed GitHub Apps, and select Configure next to Kobi. Uninstalling ends its access at once.</p>`
 });
 
 export const privacyPage = ({ installUrl, email }) => article({
   title: 'Privacy policy', installUrl, description: 'What Kobi reads from GitHub, how long it keeps it, and who can see it.',
-  body: `<p>Last updated 26 December 2026.</p>
+  body: `<p>Last updated 31 December 2026.</p>
 <h2>What Kobi reads</h2>
 <p>For a repository that someone looks up, or where the app is installed, Kobi reads repository details, commit history (author names, email addresses, account names, messages, signatures and changed files), pull request commits, and the files in <code>.kobi/</code>. GitHub includes code changes in commit details; Kobi uses only file names and line counts.</p>
 <h2>How it is used</h2>
 <p>Only to produce certificates, badges and check results. Kobi does not sell data, use it for advertising, or train AI models with it.</p>
 <h2>What is kept</h2>
-<p>Kobi has no database. Finished reports stay in server memory for up to 24 hours. They contain commit identifiers, file names, counts and scores, but no author names or email addresses. Check results are stored by GitHub in your repository.</p>
+<p>Kobi has no database. Finished reports are kept for up to 24 hours, in server memory and in a temporary cache run by Vercel, the hosting provider. They contain commit identifiers, file names, counts and scores, but no author names or email addresses. Check results are stored by GitHub in your repository.</p>
 <p>When you choose, change or cancel a plan on GitHub Marketplace, GitHub tells Kobi. Kobi writes your GitHub account name, the plan and the type of change to its server logs, which Vercel stores for a limited time.</p>
 <h2>Who can see it</h2>
 <p>Certificates of public repositories are public. Results for a private repository appear only in its GitHub checks, unless the repository opts in to a public badge.</p>

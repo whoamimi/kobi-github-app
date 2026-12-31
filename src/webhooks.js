@@ -27,7 +27,7 @@ export function repoCheck(r, publicUrl) {
         countsTable(r.counts), '',
         '| Signal | Result |', '|---|---|',
         ...r.signals.map((s) => `| ${s.label} | ${s.value === null ? 'n/a' : percent(s.value)} (${s.detail}) |`), '',
-        `Confidence: ${r.confidence}. Certificate ${r.certificate}.`
+        `Confidence: ${r.confidence}. Certificate ${r.certificate}, issued at commit ${r.repo.head?.slice(0, 7) ?? 'none'}.`
       ].filter((l) => l !== null && l !== false).join('\n'),
       ...(benches.length && {
         text: ['| Benchmark | Result | Cases |', '|---|---|---|',
@@ -77,49 +77,65 @@ async function findPull(gh, fullName, sha, token) {
   return null;
 }
 
+const ignored = { result: 'ignored' };
+
+/**
+ * Opens the checks an event calls for. When there are any, `finish` runs the audits and never rejects.
+ */
 export async function handleWebhook(event, payload, { gh, publicUrl, log = console }) {
   // Marketplace requires publishers to be notified of plan changes. Kobi is free, so a log entry is enough.
   if (event === 'marketplace_purchase') {
     log.info(`Marketplace plan ${payload.action}: ${payload.marketplace_purchase?.account?.login} (${payload.marketplace_purchase?.plan?.name})`);
-    return 'logged';
+    return { result: 'logged' };
   }
   const fullName = payload.repository?.full_name;
   const installation = payload.installation?.id;
-  if (!fullName || !installation) return 'ignored';
+  if (!fullName || !installation) return ignored;
   const [owner, repo] = fullName.split('/');
 
-  let job = null; // { push, pull, sha }: `sha` when the pull request still has to be found
-  if (event === 'push' && !payload.deleted && payload.ref === `refs/heads/${payload.repository.default_branch}`) job = { push: true };
+  let job = null; // { push, pull, sha }: `push` is the commit to report on, `sha` a pull request still to be found
+  if (event === 'push' && !payload.deleted && payload.ref === `refs/heads/${payload.repository.default_branch}`) job = { push: payload.after };
   if (event === 'pull_request' && ['opened', 'reopened', 'synchronize', 'edited'].includes(payload.action)) {
     // "edited" matters only when the base branch, and so the policy, changed.
     if (payload.action !== 'edited' || payload.changes?.base) job = { pull: payload.pull_request };
   }
   if (event === 'check_run' && payload.action === 'rerequested') {
     const { name, pull_requests: pulls, head_sha: sha } = payload.check_run;
-    job = name === 'Kobi / agent boundary' ? { pull: pulls?.[0], sha } : { push: true };
+    job = name === 'Kobi / agent boundary' ? { pull: pulls?.[0], sha } : { push: sha };
   }
   // "Re-run all checks". GitHub sends this to every app that can write checks, without a subscription.
   if (event === 'check_suite' && payload.action === 'rerequested') {
     const { head_branch: branch, pull_requests: pulls, head_sha: sha } = payload.check_suite;
-    job = { push: branch === payload.repository.default_branch, pull: pulls?.[0], sha };
+    job = { push: branch === payload.repository.default_branch && sha, pull: pulls?.[0], sha };
   }
-  if (!job) return 'ignored';
+  if (!job) return ignored;
 
   const token = await gh.installationToken(installation);
-  const post = (name, sha, check) => gh.request(`/repos/${fullName}/check-runs`, {
-    method: 'POST', token, body: { name, head_sha: sha, status: 'completed', ...check }
-  });
   const pull = job.pull ?? (job.sha && await findPull(gh, fullName, job.sha, token));
-  if (!pull && !job.push) return 'ignored';
-  if (pull) {
-    const result = await auditPull(gh, { fullName, number: pull.number, baseRef: pull.base.ref, token });
-    await post('Kobi / agent boundary', pull.head.sha, pullCheck(result));
+  const checks = [
+    pull && {
+      name: 'Kobi / agent boundary', sha: pull.head.sha, failed: 'failure',
+      run: async () => pullCheck(await auditPull(gh, { fullName, number: pull.number, baseRef: pull.base.ref, token }))
+    },
+    job.push && {
+      // Check runs are visible only to people who can already read the repository.
+      name: 'Kobi / provenance', sha: job.push, failed: 'neutral',
+      run: async () => repoCheck(await auditRepo(gh, { owner, repo, token, publicOnly: false }), publicUrl)
+    }
+  ].filter(Boolean);
+  if (!checks.length) return ignored;
+
+  const path = `/repos/${fullName}/check-runs`;
+  for (const check of checks) {
+    check.id = (await gh.request(path, { method: 'POST', token, body: { name: check.name, head_sha: check.sha, status: 'in_progress' } })).id;
   }
-  if (job.push) {
-    // Check runs are visible only to people who can already read the repository.
-    const report = await auditRepo(gh, { owner, repo, token, publicOnly: false });
-    if (!report.repo.head) return 'ignored';
-    await post('Kobi / provenance', report.repo.head, repoCheck(report, publicUrl));
-  }
-  return 'checked';
+  const close = async ({ id, failed, run }) => {
+    let result;
+    try { result = await run(); } catch (e) {
+      log.error(e);
+      result = { conclusion: failed, output: { title: 'Kobi could not finish this check', summary: 'GitHub did not return everything Kobi needed. Re-run the check to try again.' } };
+    }
+    await gh.request(`${path}/${id}`, { method: 'PATCH', token, body: { status: 'completed', ...result } });
+  };
+  return { result: 'started', finish: () => Promise.all(checks.map((c) => close(c).catch((e) => log.error(e)))) };
 }

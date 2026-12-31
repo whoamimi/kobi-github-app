@@ -7,7 +7,7 @@ Kobi is a GitHub App that scores the human and AI contribution history of a repo
 
 ## Run it
 
-Requires Node 22 or later. There are no dependencies to install.
+Requires Node 22 or later. Running Kobi needs no dependencies; the tests also cover the Vercel entry point, which uses `@vercel/functions`.
 
 ```bash
 cp .env.example .env
@@ -17,6 +17,7 @@ npm start
 Open http://localhost:3000. Without a `GITHUB_TOKEN`, GitHub allows 60 requests an hour, which covers about four audits; set one for real use.
 
 ```bash
+npm ci
 npm test
 ```
 
@@ -65,7 +66,9 @@ Events: `push`, `pull_request`, `repository`, `check_run`.
 | `/c/OWNER/REPO` | Certificate page |
 | `/api/audit/OWNER/REPO` | The same data as JSON |
 
-Results are cached for 10 minutes, and badge images for up to 5 more. A push refreshes the server that receives it, so on Vercel, where several can run at once, a badge can lag by up to 15 minutes.
+Results are cached for 10 minutes. With the app installed, a push refreshes them at once. Badge images are also cached by Vercel and by GitHub's image proxy, for up to 5 minutes each.
+
+On Vercel, all servers share one cache, the [Runtime Cache](https://vercel.com/docs/runtime-cache). It needs no setup. If its monthly allowance runs out, each server falls back to its own memory, and results can then lag by 10 minutes after a push.
 
 ## How commits are attributed
 
@@ -122,4 +125,4 @@ Optional, in `.kobi/config.json` ([example](examples/config.json)):
 - Kobi reads declared evidence. Undisclosed AI use looks human, and commit authors and trailers can be forged, so the boundary check supports review and does not replace branch protection.
 - Where a boundary is declared, a pull request too large to check in full fails: over 100 AI commits, 250 commits in total, or 300 files in one AI commit.
 - Changes made inside a merge commit are not checked against the boundary.
-- Rebase-merged pull requests leave no trace in the commit graph, so they do not count towards the pull request signal.
+- Commits from rebase-merged pull requests are matched by message and author date, for up to 50 pull requests. Without a token, only the last commit of each one counts.

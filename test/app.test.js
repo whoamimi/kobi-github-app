@@ -4,6 +4,12 @@ import { createApp, parseRepo } from '../src/app.js';
 import { appEnv, claude, commit, delivery, fakeGitHub } from './helpers.js';
 
 const quiet = { error() {} };
+/** An app whose webhook replies resolve once the background audits have finished. */
+function hookApp(options) {
+  const jobs = [];
+  const app = createApp({ env: appEnv, ...options, background: (p) => jobs.push(p) });
+  return async (req) => { const res = await app(req); await Promise.all(jobs); return res; };
+}
 const get = (app, path) => app(new Request(`https://kobi.test${path}`));
 const history = () => [...Array.from({ length: 12 }, () => commit({ message: 'x (#1)' })), claude({ message: 'y (#2)' })];
 
@@ -84,8 +90,9 @@ test('webhook rejects unsigned and wrongly signed deliveries', async () => {
 
 test('a push refreshes the cache and posts a provenance check', async () => {
   const { fetch, state } = fakeGitHub({ commits: history(), installed: true, isPrivate: true });
-  const app = createApp({ fetch, env: appEnv });
-  assert.equal((await app(delivery('push', { ref: 'refs/heads/main' }))).status, 200);
+  const app = hookApp({ fetch });
+  assert.equal((await app(delivery('push', { ref: 'refs/heads/main', after: state.commits[0].sha }))).status, 202);
+  assert.equal(state.checks[0].status, 'completed');
   assert.equal(state.checks[0].name, 'Kobi / provenance');
   assert.equal(state.checks[0].head_sha, state.commits[0].sha);
   assert.match(state.checks[0].output.title, /Human 92% · AI 8%/);
@@ -95,9 +102,9 @@ test('a push refreshes the cache and posts a provenance check', async () => {
 
 const pr = (pull, files) => async () => {
   const gh = fakeGitHub({ pull, files, installed: true });
-  const app = createApp({ fetch: gh.fetch, env: appEnv });
+  const app = hookApp({ fetch: gh.fetch });
   const res = await app(delivery('pull_request', { action: 'opened', pull_request: { number: 5, head: { sha: 'head' }, base: { ref: 'base', sha: 'old' } } }));
-  assert.equal(res.status, 200);
+  assert.equal(res.status, 202);
   return gh.state.checks[0];
 };
 const policy = '{"agents":{"allow":["docs/**"]}}';
@@ -156,8 +163,8 @@ test('a pull request too large to check in full fails closed', async () => {
 
 test('"Re-run all checks" repeats the checks for that commit', async () => {
   const { fetch, state } = fakeGitHub({ commits: history(), pull: [claude()], installed: true });
-  const app = createApp({ fetch, env: appEnv });
-  const suite = (head_branch, pull_requests) => app(delivery('check_suite', { action: 'rerequested', check_suite: { head_branch, pull_requests } }));
+  const app = hookApp({ fetch });
+  const suite = (head_branch, pull_requests) => app(delivery('check_suite', { action: 'rerequested', check_suite: { head_branch, head_sha: 'sha', pull_requests } }));
   await suite('main', []);
   await suite('feature', [{ number: 5, head: { sha: 'head' }, base: { ref: 'base', sha: 'old' } }]);
   await suite('feature', []);
@@ -182,11 +189,111 @@ test('reports older than a day are dropped, even through an outage', async () =>
 test('re-runs find the pull request when it comes from a fork', async () => {
   const others = Array.from({ length: 100 }, (_, i) => ({ number: 100 + i, head: { sha: `other${i}` }, base: { ref: 'base' } }));
   const { fetch, state } = fakeGitHub({ pull: [claude()], openPulls: [...others, { number: 5, head: { sha: 'forked' }, base: { ref: 'base' } }], installed: true });
-  const app = createApp({ fetch, env: appEnv });
+  const app = hookApp({ fetch });
   const run = (head_sha) => app(delivery('check_run', { action: 'rerequested', check_run: { name: 'Kobi / agent boundary', head_sha, pull_requests: [] } }));
   await run('forked');
   await app(delivery('check_suite', { action: 'rerequested', check_suite: { head_branch: null, head_sha: 'forked', pull_requests: [] } }));
   assert.deepEqual(state.checks.map((c) => [c.name, c.head_sha]), Array(2).fill(['Kobi / agent boundary', 'forked']));
   assert.equal((await (await run('closed')).json()).result, 'ignored');
   assert.equal(state.checks.length, 2);
+});
+
+test('webhooks are answered before the audit, and a failed audit shows on the check', async () => {
+  const { fetch, state } = fakeGitHub({ pull: [claude()], installed: true });
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  let broken = false;
+  const slow = async (url, init) => {
+    if (url.includes('/pulls/5/commits')) { await held; if (broken) return new Response('{}', { status: 500 }); }
+    return fetch(url, init);
+  };
+  const jobs = [];
+  const app = createApp({ fetch: slow, env: appEnv, log: quiet, background: (p) => jobs.push(p) });
+  const open = () => app(delivery('pull_request', { action: 'opened', pull_request: { number: 5, head: { sha: 'head' }, base: { ref: 'base' } } }));
+  assert.equal((await open()).status, 202);
+  assert.equal(state.checks[0].status, 'in_progress');
+  broken = true;
+  release();
+  await Promise.all(jobs);
+  assert.equal(state.checks[0].status, 'completed');
+  assert.equal(state.checks[0].conclusion, 'failure');
+  assert.match(state.checks[0].output.title, /could not finish/);
+  // A failure before the check exists is left to GitHub's delivery log.
+  state.fail = { status: 500 };
+  assert.equal((await open()).status, 500);
+});
+
+/** Stands in for Vercel's Runtime Cache, which stores JSON. */
+function sharedStore() {
+  const data = new Map();
+  return { data, get: async (k) => data.has(k) ? JSON.parse(data.get(k)) : undefined, set: async (k, v, { ttl }) => { assert.equal(ttl, 86400); data.set(k, JSON.stringify(v)); } };
+}
+const audits = (state) => state.calls.filter((c) => c === '/repos/acme/notes').length;
+
+test('servers share reports, and a push refreshes them all', async () => {
+  let time = Date.parse('2026-12-10');
+  const { fetch, state } = fakeGitHub({ commits: history(), installed: true });
+  const sharedCache = sharedStore();
+  const [a, b] = [0, 1].map(() => createApp({ fetch, env: appEnv, now: () => time, sharedCache }));
+  const human = async (app) => (await (await get(app, '/api/audit/acme/notes')).json()).counts.human;
+  assert.deepEqual([await human(a), await human(b)], [12, 12]);
+  assert.equal(audits(state), 1);
+  time += 1000;
+  state.commits.unshift(commit());
+  await a(delivery('push', { ref: 'refs/heads/feature' }));
+  time += 1000;
+  assert.deepEqual([await human(b), await human(a)], [13, 13]);
+  assert.equal(audits(state), 2);
+});
+
+test('an audit overtaken by a push on another server is not cached', async () => {
+  let time = Date.parse('2026-12-10');
+  const gh = fakeGitHub({ commits: history(), installed: true });
+  const sharedCache = sharedStore();
+  let hold = null;
+  const slow = async (url, init) => { const res = await gh.fetch(url, init); if (hold && url.includes('/commits?')) await hold; return res; };
+  const a = createApp({ fetch: slow, env: appEnv, now: () => time, sharedCache });
+  const b = createApp({ fetch: gh.fetch, env: appEnv, now: () => time, sharedCache });
+  let release;
+  hold = new Promise((resolve) => { release = resolve; });
+  const old = get(a, '/api/audit/acme/notes');
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  time += 1000;
+  gh.state.commits = [commit(), ...gh.state.commits];
+  await b(delivery('push', { ref: 'refs/heads/feature' }));
+  release();
+  await old;
+  assert.equal((await (await get(a, '/api/audit/acme/notes')).json()).counts.human, 13);
+});
+
+test('a broken shared cache falls back to memory', async () => {
+  const { fetch, state } = fakeGitHub({ commits: history() });
+  const broken = async () => { throw new Error('down'); };
+  const app = createApp({ fetch, log: quiet, sharedCache: { get: broken, set: broken } });
+  assert.equal((await get(app, '/c/acme/notes')).status, 200);
+  assert.equal((await get(app, '/c/acme/notes')).status, 200);
+  assert.equal(audits(state), 1);
+});
+
+test('rebase-merged pull requests count towards the review signal', async () => {
+  const at = (day) => `2026-12-0${day}T00:00:00Z`;
+  const chain = (...messages) => messages.reduce((list, message, i) => [commit({ message, authored: at(i + 1), parents: [list[0]?.sha ?? 'root'] }), ...list], []);
+  // Oldest to newest: a direct push, a three-commit rebase merge, and a squash merge with a custom title.
+  const commits = chain('direct', 'one', 'two', 'three', 'direct again', 'custom title');
+  const [squashed, , three, two, one] = commits;
+  const original = (c) => commit({ message: c.commit.message, authored: c.commit.author.date });
+  const closedPulls = [
+    { number: 8, merged_at: at(9), updated_at: at(9), merge_commit_sha: squashed.sha },
+    { number: 7, merged_at: at(9), updated_at: at(9), merge_commit_sha: three.sha },
+    { number: 6, merged_at: null, updated_at: at(9), merge_commit_sha: commits.at(-1).sha }
+  ];
+  const pullsById = { 7: [one, two, three].map(original), 8: [commit({ message: 'a' }), commit({ message: 'b' })] };
+  const review = async (env) => {
+    const { fetch } = fakeGitHub({ commits, closedPulls, pullsById });
+    const report = await (await get(createApp({ fetch, env }), '/api/audit/acme/notes')).json();
+    return report.signals.find((s) => s.id === 'review').detail;
+  };
+  assert.equal(await review({ GITHUB_TOKEN: 't' }), '4 of 6 commits');
+  // Without a token Kobi spends one request on this, so it credits only the commit GitHub names.
+  assert.equal(await review({}), '2 of 6 commits');
 });
