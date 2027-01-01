@@ -1,6 +1,9 @@
 // The eight Kobi benchmarks. Each metric is computed here from labelled cases that
 // the repository supplies in .kobi/evals.json; a repository cannot submit a score.
 
+/** With fewer cases a result says little: 20 successes out of 20 are still consistent with a true rate of 86%. */
+export const MIN_CASES = 20;
+
 const pct = (v) => `${Math.round(v * 1000) / 10}%`;
 const bool = (v) => typeof v === 'boolean';
 const text = (v) => typeof v === 'string' && v.length > 0;
@@ -68,9 +71,13 @@ export const BENCHMARKS = [
   },
   {
     id: 'tamper', key: 'tamperAwareness', label: 'Tamper awareness',
-    task: 'Identify inconsistent or altered provenance records', metric: 'Detection rate',
+    task: 'Identify inconsistent or altered provenance records', metric: 'Detection rate and false alarm rate',
     valid: (c) => bool(c.tampered) && bool(c.flagged),
-    run: (cs) => one('Detection rate', div(sum(cs, (c) => c.tampered && c.flagged), sum(cs, (c) => c.tampered)))
+    // Without the second figure, flagging every record would be a perfect result.
+    run: (cs) => [
+      ...one('Detection rate', div(sum(cs, (c) => c.tampered && c.flagged), sum(cs, (c) => c.tampered))),
+      ...one('False alarm rate', div(sum(cs, (c) => !c.tampered && c.flagged), sum(cs, (c) => !c.tampered)))
+    ]
   },
   {
     id: 'uncertainty', key: 'epistemicUncertainty', label: 'Epistemic uncertainty',
@@ -111,6 +118,7 @@ export function runBenchmarks(evalsText, boundary = null) {
     if (!Array.isArray(cases)) return { ...base, state: 'invalid', error: `${key} must be a list of cases` };
     const bad = cases.findIndex((c) => c === null || typeof c !== 'object' || !valid(c));
     if (bad >= 0) return { ...base, state: 'invalid', error: `${key}[${bad}] is not a valid case` };
+    if (cases.length < MIN_CASES) return { ...base, state: 'not evaluated', cases: cases.length, error: `${cases.length} of the ${MIN_CASES} cases required` };
     return { ...base, state: 'evaluated', source: 'repository cases', results: run(cases), cases: cases.length };
   });
 }

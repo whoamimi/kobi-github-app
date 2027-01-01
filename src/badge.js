@@ -8,6 +8,12 @@ export const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 export const percent = (v) => `${Math.round(v * 100)}%`;
 // The remainder of the rounded human figure, so that the two always add up to 100.
 export const aiPercent = (humanShare) => `${100 - Math.round(humanShare * 100)}%`;
+/** A range from humanShareRange(), such as 86-92%. It is one figure when every commit is attributed. */
+const range = (from, to) => (from === to ? to : `${parseInt(from)}-${to}`);
+export const span = ({ low, high }) => range(percent(low), percent(high));
+export const aiSpan = ({ low, high }) => range(aiPercent(high), aiPercent(low));
+/** "Certified" is the name of this result in data. In words it claims too much: the score rates a record, not a work. */
+export const statusLabel = (status) => (status === 'Certified' ? 'Traceable' : status);
 export const formatDate = (iso) =>
   new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
 
@@ -74,15 +80,14 @@ export function reportBadge(report, { theme = 'blueprint', show = 'full' } = {})
   const certified = report.status === 'Certified';
   const t = certified ? THEMES[theme] ?? THEMES.blueprint : report.status === 'Needs review' ? THEMES.warn : THEMES.draft;
   const score = report.score === null ? 'n/a' : report.score.toFixed(1);
-  const share = report.humanShare;
+  const human = report.humanShare === null ? null : span(report.humanShareRange);
   const rated = report.score === null ? score : `${score}/10`;
-  const human = share === null ? 'n/a' : percent(share);
   const [label, value] = show === 'score' ? ['Traceability', rated]
-    : show === 'human' ? ['Human share', human]
-    : [certified ? 'Kobi certified' : report.status, `${report.score === null ? 'score n/a' : rated} · ${share === null ? 'human n/a' : `${human} human`}`];
+    : show === 'human' ? ['Declared human share', human ?? 'n/a']
+    : [certified ? 'Kobi traceable' : report.status, `${report.score === null ? 'score n/a' : rated} · ${human ? `${human} human (declared)` : 'human n/a'}`];
   return pill({
     theme: t, withCap: !certified, label, value,
-    title: `Kobi: ${report.status}. Traceability ${score}${report.score === null ? '' : ' of 10'}. ${share === null ? 'Contribution split unknown' : `${human} human, ${aiPercent(share)} AI`}, by declared evidence. Issued ${formatDate(report.issuedAt)}.`
+    title: `Kobi: ${statusLabel(report.status)}. Traceability ${score}${report.score === null ? '' : ' of 10'}. ${human ? `${human} human` : 'Contribution split unknown'}, by declared evidence. Issued ${formatDate(report.issuedAt)}.`
   });
 }
 
@@ -90,16 +95,16 @@ export function reportBadge(report, { theme = 'blueprint', show = 'full' } = {})
 export function fileBadge(report, path, { theme = 'blueprint' } = {}) {
   const file = report.files.find((f) => f.path === path);
   if (!file) return messageBadge('File not listed', 'See the files on the certificate');
-  const share = file.humanShare;
+  const human = file.humanShare === null ? null : span(file.humanShareRange);
   return pill({
     theme: THEMES[theme] ?? THEMES.blueprint, label: path.split('/').at(-1),
-    value: share === null ? 'human n/a' : `${percent(share)} human`,
-    title: `Kobi file record: ${path}, ${file.commits} commit${file.commits === 1 ? '' : 's'} read. ${share === null ? 'Contribution split unknown' : `${percent(share)} human, ${aiPercent(share)} AI`}.`
+    value: human ? `${human} human (declared)` : 'human n/a',
+    title: `Kobi file record: ${path}, ${file.commits} commit${file.commits === 1 ? '' : 's'} read. ${human ? `${human} human` : 'Contribution split unknown'}, by declared evidence.`
   });
 }
 
 // Names that do not fit in a badge
-const SHORT = { 'Brier score': 'Brier', 'Selective accuracy': 'sel. accuracy' };
+const SHORT = { 'Brier score': 'Brier', 'Selective accuracy': 'sel. accuracy', 'Detection rate': 'Detected', 'False alarm rate': 'false alarms' };
 
 export function benchmarkBadge(b, { theme = 'blueprint' } = {}) {
   const evaluated = b.state === 'evaluated';
@@ -109,7 +114,7 @@ export function benchmarkBadge(b, { theme = 'blueprint' } = {}) {
         b.results.length === 1 && `n=${b.cases}`, // two results leave no room for it
         b.source === 'repository cases' && 'self-reported'
       ].filter(Boolean).join(' · ')
-    : b.state === 'invalid' ? 'Invalid evaluation data' : 'Not evaluated';
+    : b.state === 'invalid' ? 'Invalid evaluation data' : b.cases ? `Not evaluated · ${b.error}` : 'Not evaluated';
   return pill({
     theme: evaluated ? THEMES[theme] ?? THEMES.blueprint : THEMES.draft,
     withCap: !evaluated, label: b.label, value,

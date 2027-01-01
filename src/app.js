@@ -7,6 +7,7 @@ import { createCertifier } from './core.js';
 import { GitHub } from './github.js';
 import { badgesPage, githubGuide, guidesPage, servicesPage, wordpressGuide } from './guides.js';
 import { certificatePage, landingPage, messagePage, privacyPage, supportPage } from './pages.js';
+import { findPeople } from './people.js';
 import { provenance } from './prov.js';
 import { affectedRepos, handleWebhook, validSignature } from './webhooks.js';
 
@@ -205,7 +206,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
         if ((await gh.request(base, { token })).private) throw new NotFound();
         // Read again, up to the same commit, because reports are cached without account names.
         const { commits } = report.repo.head ? await listCommits(gh, base, report.repo.head, token) : { commits: [] };
-        return json(provenance(report, commits, origin(req)));
+        return json(provenance(report, commits, await findPeople(gh, commits, token), origin(req)));
       } catch (e) {
         const { status, title } = explain(e);
         return json({ error: title }, status);

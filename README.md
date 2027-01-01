@@ -50,7 +50,7 @@ To register the app for an organisation, supply its name as a second argument. T
 | Permission | Access | Purpose |
 |---|---|---|
 | Contents, Metadata | Read | Commit history and `.kobi/` files |
-| Pull requests | Read | Commits in a pull request |
+| Pull requests | Read | Commits and approvals of a pull request |
 | Checks | Write | Publication of results |
 
 The app subscribes to the events `push`, `pull_request`, `repository` and `check_run`. GitHub also sends `installation` and `installation_repositories` to every app.
@@ -131,15 +131,20 @@ The score, from 0 to 10, expresses the traceability of a history. **It does not 
 |---|---|
 | Attributable authorship | 30 |
 | Accountable human on AI work | 25 |
-| Merged through pull requests | 25 |
+| Approved by another person | 25 |
 | Verified signatures | 10 |
 | Consistent records | 10 |
 
-A signal that does not apply is excluded, and the remaining signals are reweighted. A score of 7 or higher corresponds to *Certified*, 5 or higher to *Needs review*, and a lower score to *Draft*. Short or insufficiently attributed histories are not certified. No score is issued if fewer than 20% of commits can be attributed.
+A signal that does not apply is excluded, and the remaining signals are reweighted. A score of 7 or higher corresponds to *Traceable*, 5 or higher to *Needs review*, and a lower score to *Draft*. Short or insufficiently attributed histories are not given the status *Traceable*. No score is issued if fewer than 20% of commits can be attributed. In data, *Traceable* is named `Certified`, because published certificates and installed plugins depend on that value.
+
+- **Accountable human on AI work.** An AI-assisted commit requires a linked author. A commit by an agent requires a human co-author whose email address belongs to a GitHub account. The address is verified against the commits that the person has made in the history or, for a GitHub no-reply address, against the account itself.
+- **Approved by another person.** The commit arrived through a pull request, and a person other than its author approved it before the merge. That person has a role in the repository or has contributed to it. Approvals by bots and by AI agents are not counted. The pull request is identified by the commit that GitHub records as its merge, and not by a number in a commit message. This signal is derived from the commits whose files are read.
+
+The human share is stated as a range and is marked as declared. The lower figure assumes that every unattributed commit was made by AI, and the higher figure that every one was made by a person. AI use that is not declared is outside this range.
 
 ## Benchmarks
 
-Seven of the eight benchmarks require labelled reference data that a git history does not contain. A repository supplies cases in `.kobi/evals.json` ([example](examples/evals.json)), from which Kobi computes the metric. Kobi does not accept precomputed scores. The badges are marked *self-reported*, and a benchmark without cases displays *Not evaluated*.
+Seven of the eight benchmarks require labelled reference data that a git history does not contain. A repository supplies cases in `.kobi/evals.json` ([example](examples/evals.json)), from which Kobi computes the metric. Kobi does not accept precomputed scores. The badges are marked *self-reported*, and a benchmark with fewer than 20 cases displays *Not evaluated*. The example shows the format only.
 
 | Benchmark | Case fields | Metric |
 |---|---|---|
@@ -149,7 +154,7 @@ Seven of the eight benchmarks require labelled reference data that a git history
 | `agentAuthorisation` | `edits`, `violations` | Violation rate |
 | `disclosureAccuracy` | `aiInvolved`, `disclosed` | F1 |
 | `researchReproducibility` | `reproduced` | Success rate |
-| `tamperAwareness` | `tampered`, `flagged` | Detection rate |
+| `tamperAwareness` | `tampered`, `flagged` | Detection rate, false alarm rate |
 | `epistemicUncertainty` | `probability`, `correct`, optional `abstained` | Brier score, selective accuracy |
 
 If the repository declares a boundary, agent authorisation is measured from commits instead.
@@ -167,6 +172,8 @@ A repository may contain the file `.kobi/config.json` ([example](examples/config
 - Kobi evaluates declared evidence. AI use that is not declared is reported as human, and commit authors and trailers can be forged. The boundary check supports review and does not replace branch protection.
 - If a boundary is declared, the check fails for a pull request that is too large to be examined in full. The limits are 100 AI commits, 250 commits in total, and 300 files in one AI commit.
 - Changes made within a merge commit are not checked against the boundary.
+- An approval shows that a person accepted a pull request, not how closely the person read it. Commits added after an approval are included in it. Kobi cannot establish whether two accounts belong to the same person, or whether an account is operated by an AI system.
+- Anyone who can push can name another person's account as co-author without consent.
 - Commits from rebase-merged pull requests are matched by message and author date, for up to 50 pull requests. Without a token, only the last commit of each pull request is recognised.
 
 ## Licence

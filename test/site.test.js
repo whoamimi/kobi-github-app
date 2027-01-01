@@ -47,7 +47,7 @@ test('the badge lookup covers every badge', () => {
 });
 
 test('badges are 20px high, within the maximum width, and centre the mascot on the round end', () => {
-  const report = { score: 8.7, status: 'Certified', humanShare: 0.86, issuedAt: '2026-12-31T10:00:00Z', files: [{ path: `${'W'.repeat(99)}😀.md`, commits: 1, humanShare: null }] };
+  const report = { score: 8.7, status: 'Certified', humanShare: 0.86, humanShareRange: { low: 0.1, high: 1 }, issuedAt: '2026-12-31T10:00:00Z', files: [{ path: `${'W'.repeat(99)}😀.md`, commits: 1, humanShare: null }] };
   const svgs = [
     ...CATALOGUE.flatMap((g) => g.badges.map((b) => b.svg())), messageBadge('W'.repeat(99), 'W'.repeat(99)), fileBadge(report, report.files[0].path),
     reportBadge({ ...report, score: null, humanShare: null, status: 'Not enough evidence' }), reportBadge({ ...report, status: 'Needs review' })

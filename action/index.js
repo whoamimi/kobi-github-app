@@ -64,7 +64,7 @@ async function main() {
   output('score', score);
   output('status', status);
   output('human-share', humanShare);
-  append('GITHUB_STEP_SUMMARY', `${markdown}\n\nTraceability of the default branch: ${score ?? 'not enough evidence'}${score === null ? '' : ' of 10'} (${status}).\n`);
+  append('GITHUB_STEP_SUMMARY', `${markdown}\n\nTraceability of the default branch: ${score ?? 'not enough evidence'}${score === null ? '' : ' of 10'} (${status === 'Certified' ? 'Traceable' : status}).\n`);
   if (minimum !== null && !(typeof score === 'number' && score >= minimum)) throw new Error(`The traceability score is ${score ?? 'missing'}. This workflow requires at least ${minimum}.`);
 }
 

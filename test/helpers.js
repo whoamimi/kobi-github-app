@@ -13,8 +13,12 @@ export function commit({ sha = (++n).toString(16).padStart(40, '0'), message = '
 }
 export const claude = (o) => commit({ login: 'claude', name: 'Claude', email: 'noreply@anthropic.com', ...o });
 
+/** A merged pull request, and a review of it, as GitHub lists them. */
+export const merged = (number, sha, login = 'claude') => ({ number, user: { login }, merged_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z', merge_commit_sha: sha });
+export const review = (login = 'sam', o = {}) => ({ user: { login, type: 'User' }, state: 'APPROVED', author_association: 'MEMBER', submitted_at: '2026-12-01T12:00:00Z', ...o });
+
 /** A stand-in for api.github.com serving one repository, acme/notes. */
-export function fakeGitHub({ commits = [], files = {}, isPrivate = false, installed = false, pull = [], openPulls = [], closedPulls = [], pullsById = {}, fail = null, suspended = false } = {}) {
+export function fakeGitHub({ commits = [], files = {}, isPrivate = false, installed = false, pull = [], openPulls = [], closedPulls = [], pullsById = {}, reviews = {}, users = {}, fail = null, suspended = false } = {}) {
   const state = { calls: [], checks: [], commits, files, isPrivate, fail };
   const fetch = async (url, init) => {
     const { pathname, searchParams: q } = new URL(url);
@@ -31,6 +35,9 @@ export function fakeGitHub({ commits = [], files = {}, isPrivate = false, instal
       return json(state.commits.slice(at, at + Number(q.get('per_page') ?? 100)));
     }
     if (pathname === `${base}/pulls`) return json((q.get('state') === 'closed' ? closedPulls : openPulls).slice((Number(q.get('page')) - 1) * 100, Number(q.get('page')) * 100));
+    const reviewed = pathname.match(/^\/repos\/acme\/notes\/pulls\/(\d+)\/reviews$/)?.[1];
+    if (reviewed) return json(reviews[reviewed] ?? []);
+    if (pathname.startsWith('/users/')) { const user = users[pathname.slice(7)]; return user ? json(user) : json({}, 404); }
     const listed = pathname.match(/^\/repos\/acme\/notes\/pulls\/(\d+)\/commits$/)?.[1];
     if (listed) return json(q.get('page') === '1' ? pullsById[listed] ?? pull : []);
     if (pathname.startsWith(`${base}/commits/`)) return json([...state.commits, ...pull].find((c) => c.sha === pathname.split('/').at(-1)));

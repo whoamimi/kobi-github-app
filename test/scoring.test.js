@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { classifyCommit, humanShare } from '../src/attribution.js';
-import { runBenchmarks } from '../src/benchmarks.js';
+import { classifyCommit, humanShare, humanShareRange } from '../src/attribution.js';
+import { MIN_CASES, runBenchmarks } from '../src/benchmarks.js';
 import { agentMayEdit, matchesGlob, parseConfig } from '../src/config.js';
-import { integrityFlags, scoreHistory, viaPullRequest } from '../src/score.js';
+import { integrityFlags, scoreHistory } from '../src/score.js';
 import { claude, commit } from './helpers.js';
 
 const kind = (o) => classifyCommit(commit(o)).kind;
-const score = (cs) => scoreHistory(cs, cs.map(classifyCommit));
+const people = new Set(['jane@example.com']);
+const all = (cs) => new Set(cs.map((c) => c.sha));
+const score = (cs, approved = all(cs)) => scoreHistory(cs, cs.map((c) => classifyCommit(c, people)), { approved, checked: all(cs) });
 
 test('classifies commits from declared evidence', () => {
   assert.equal(kind({}), 'human');
@@ -62,38 +64,36 @@ test('a person in an Assisted-by trailer is not an AI tool', () => {
   assert.equal(by('Assisted-by: Jane <jane@example.com>\nAssisted-by: SomeModel 3'), 'assisted');
 });
 
-test('agent commits are accountable only with a human co-author', () => {
-  assert.equal(classifyCommit(claude()).accountable, false);
-  assert.equal(classifyCommit(claude({ message: 'x\n\nCo-authored-by: Jane <jane@example.com>' })).accountable, true);
-  assert.equal(classifyCommit(claude({ message: 'x\n\nCo-authored-by: Claude <noreply@anthropic.com>' })).accountable, false);
+test('agent commits are accountable only with a human co-author who exists', () => {
+  const accountable = (by, who = people) => classifyCommit(claude({ message: by ? `x\n\nCo-authored-by: ${by}` : 'x' }), who).accountable;
+  assert.equal(accountable(null), false);
+  assert.equal(accountable('Jane <Jane@example.com>'), true);
+  assert.equal(accountable('Jane <jane@example.com>', new Set()), false);
+  assert.equal(accountable('Nobody <nobody@example.com>'), false);
+  assert.equal(accountable('Claude <noreply@anthropic.com>', new Set(['noreply@anthropic.com'])), false);
 });
 
 test('human share splits assisted work and abstains on nothing', () => {
   assert.equal(humanShare({ human: 2, assisted: 1, ai: 1 }), 0.625);
   assert.equal(humanShare({ unknown: 4 }), null);
-});
-
-test('finds commits that arrived through pull requests', () => {
-  const cs = [
-    commit({ sha: 'm', message: 'Merge pull request #4 from x/y', parents: ['b', 'f2'] }),
-    commit({ sha: 'f2', parents: ['f1'] }), commit({ sha: 'f1', parents: ['a'] }),
-    commit({ sha: 'b', message: 'Squashed (#3)', parents: ['a'] }), commit({ sha: 'a', parents: [] })
-  ];
-  assert.deepEqual([...viaPullRequest(cs)].sort(), ['b', 'f1', 'f2']);
+  assert.deepEqual(humanShareRange({ human: 2, assisted: 1, ai: 1, unknown: 1 }), { low: 0.5, high: 0.7 });
+  assert.equal(humanShareRange({}), null);
 });
 
 test('AI use alone does not change the score', () => {
-  const human = Array.from({ length: 60 }, () => commit({ message: 'x (#1)' }));
-  const ai = Array.from({ length: 60 }, () => claude({ message: 'x (#1)\n\nCo-authored-by: Jane <jane@example.com>' }));
+  const human = Array.from({ length: 60 }, () => commit());
+  const ai = Array.from({ length: 60 }, () => claude({ message: 'x\n\nCo-authored-by: Jane <jane@example.com>' }));
   assert.equal(score(human).score, 10);
   assert.equal(score(ai).score, 10);
   assert.equal(score(ai).status, 'Certified');
+  // Work that nobody else approved is not certified, whatever its commit messages say.
+  assert.equal(score(human, new Set()).status, 'Needs review');
 });
 
 test('abstains without evidence, and never certifies a tiny history', () => {
   assert.equal(score([]).score, null);
   assert.equal(score([commit({ login: null }), commit({ login: null })]).score, null);
-  const tiny = score([commit({ message: 'x (#1)' })]);
+  const tiny = score([commit()]);
   assert.equal(tiny.score, 10);
   assert.equal(tiny.status, 'Needs review');
 });
@@ -118,7 +118,10 @@ test('globs and agent policy', () => {
 });
 
 test('benchmark metrics match hand-computed values', () => {
-  const results = Object.fromEntries(runBenchmarks(readFileSync(new URL('../examples/evals.json', import.meta.url), 'utf8')).map((b) => [b.id, b.results.map((r) => r.value)]));
+  const example = JSON.parse(readFileSync(new URL('../examples/evals.json', import.meta.url), 'utf8'));
+  // The example shows the format, with few cases. Repeating them does not change a result.
+  const repeated = JSON.stringify(Object.fromEntries(Object.entries(example).map(([key, cases]) => [key, Array(MIN_CASES).fill(cases).flat()])));
+  const results = Object.fromEntries(runBenchmarks(repeated).map((b) => [b.id, b.results.map((r) => r.value)]));
   const near = (id, ...want) => want.forEach((w, i) => assert.ok(Math.abs(results[id][i] - w) < 1e-9, `${id}: ${results[id]}`));
   near('attribution', 2 / 3);            // human F1 2/3, ai F1 2/3
   near('provenance', 0.9);
@@ -126,8 +129,18 @@ test('benchmark metrics match hand-computed values', () => {
   near('authorisation', 1 / 40);
   near('disclosure', 2 / 3);             // TP 1, FN 1
   near('reproducibility', 0.5);
-  near('tamper', 0.5);
+  near('tamper', 0.5, 0);
   near('uncertainty', (0.01 + 0.36 + 0.09) / 3, 0.5);
+});
+
+test('a benchmark needs enough cases, and flagging everything is not a good result', () => {
+  const tamper = (cases, boundary) => runBenchmarks(JSON.stringify({ tamperAwareness: cases }), boundary);
+  const few = tamper(Array(MIN_CASES - 1).fill({ tampered: true, flagged: true })).find((b) => b.id === 'tamper');
+  assert.deepEqual([few.state, few.cases, few.results, few.error], ['not evaluated', 19, [], '19 of the 20 cases required']);
+  const all = tamper(Array.from({ length: MIN_CASES }, (_, i) => ({ tampered: i % 2 === 0, flagged: true }))).find((b) => b.id === 'tamper');
+  assert.deepEqual(all.results.map((r) => r.display), ['100%', '100%']);
+  // Measured from every commit that was read, so it is a count and not a sample.
+  assert.equal(tamper([], { edits: 1, violations: 0 }).find((b) => b.id === 'authorisation').state, 'evaluated');
 });
 
 test('benchmarks are never invented', () => {

@@ -1,5 +1,6 @@
-import { BENCHMARKS } from './benchmarks.js';
-import { esc, formatDate, mascot, percent, aiPercent } from './badge.js';
+import { humanShareRange } from './attribution.js';
+import { BENCHMARKS, MIN_CASES } from './benchmarks.js';
+import { aiSpan, esc, formatDate, mascot, percent, span, statusLabel } from './badge.js';
 
 const FACES = {
   idle: ['M41 46Q38 52 41 58', 'M59 46Q62 52 59 58'],
@@ -74,7 +75,7 @@ ${error ? `<p class="error" id="repo-error" role="alert">${esc(error)}</p>` : ''
 
 const STEPS = [
   ['focus', 'Identification', 'The repository is identified by its GitHub address. Private repositories and pull request checks require the GitHub App.'],
-  ['thinking', 'Collection', 'Kobi retrieves commit authors, AI trailers, signatures and merge records from GitHub.'],
+  ['thinking', 'Collection', 'Kobi retrieves commit authors, AI trailers, signatures and pull request approvals from GitHub.'],
   ['idle', 'Evaluation', 'The score expresses the traceability of the history. The use of AI does not in itself lower the score, whereas gaps in the record do.'],
   ['happy', 'Issuance', 'Kobi issues a badge that links to the full certificate and is updated as the repository changes.']
 ];
@@ -102,7 +103,7 @@ ${form({ input, error })}
 <div class="hero-art">
 <div class="blob"></div>
 ${kobi('idle', 'class="float" id="mascot"')}
-<div class="sample"><span class="sample-score">8.7</span><span><b>Sample certificate</b><small>Human 86% · AI 14%</small></span></div>
+<div class="sample"><span class="sample-score">8.7</span><span><b>Sample certificate</b><small>Human 86% · AI 14% (declared)</small></span></div>
 </div>
 </section>
 <section id="how">
@@ -117,7 +118,7 @@ ${kobi('idle', 'class="float" id="mascot"')}
 </section>
 <section id="benchmarks">
 <h2>Benchmarks</h2>
-<p class="lead">Kobi defines eight benchmarks, each with its own badge. Metrics are computed from labelled cases that the repository supplies in <code>.kobi/evals.json</code>. A benchmark without cases is reported as not evaluated.</p>
+<p class="lead">Kobi defines eight benchmarks, each with its own badge. Metrics are computed from labelled cases that the repository supplies in <code>.kobi/evals.json</code>. A benchmark with fewer than ${MIN_CASES} cases is reported as not evaluated.</p>
 ${table('Benchmarks', ['Benchmark', 'Evaluation task', 'Metric'], BENCHMARKS.map((b) => [b.label, b.task, b.metric]))}
 <p class="more"><a href="/badges">Badge lookup: appearance, metrics and interpretation</a></p>
 </section>
@@ -165,7 +166,9 @@ export const supportPage = ({ installUrl, email }) => article({
 <p>A certificate lists up to 12 files, in descending order of the number of commits. The field <code>documents</code> in <code>.kobi/config.json</code> determines which files are listed.</p>
 <h3>A commit is attributed incorrectly</h3>
 <p>Kobi evaluates commit authors and trailers such as <code>Co-authored-by</code>. AI use that is not declared is reported as human. A commit is reported as unattributed if its email address is not linked to a GitHub account.</p>
-<h3>A benchmark displays "Not evaluated"</h3><p>The repository supplies no labelled cases for the benchmark. Cases are added in <code>.kobi/evals.json</code>. Kobi does not estimate results.</p>
+<h3>An approval or a co-author is not counted</h3>
+<p>An approval is counted if a person other than the author of the commit gave it before the merge, and that person has a role in the repository or has contributed to it. A co-author of an AI commit is counted if the email address belongs to a GitHub account: either the person has made a commit in the history with the same address, or the address is the GitHub no-reply address of the account.</p>
+<h3>A benchmark displays "Not evaluated"</h3><p>The repository supplies fewer than ${MIN_CASES} labelled cases for the benchmark. Cases are added in <code>.kobi/evals.json</code>. Kobi does not estimate results, and does not issue a result from a smaller number because it would say little.</p>
 <h3>A pull request check has failed</h3>
 <p>A commit attributed to AI modified a file that the <code>.kobi/config.json</code> of the base branch does not permit, or one of the two protected files in <code>.kobi/</code>. The check lists the commits and files concerned. A check also fails if the configuration is invalid, or if the pull request is too large to be examined in full.</p>
 <h3>A check displays "Kobi could not finish this check"</h3><p>GitHub was unavailable or returned an incomplete response. To repeat the check, open it and select Re-run.</p>
@@ -175,9 +178,9 @@ export const supportPage = ({ installUrl, email }) => article({
 
 export const privacyPage = ({ installUrl, email, signs }) => article({
   title: 'Privacy policy', installUrl, description: 'The data that Kobi reads from GitHub, the period for which it is kept, and the parties that can access it.',
-  body: `<p>Last updated 31 December 2026.</p>
+  body: `<p>Last updated 1 January 2027.</p>
 <h2>Data collected</h2>
-<p>Kobi reads data from a repository when a person requests its certificate or when the app is installed on it. The data consists of repository details, commit history (author names, email addresses, account names, messages, signatures and changed files), pull request commits, and the files in <code>.kobi/</code>. GitHub includes code changes in commit details. Kobi uses only the file names and line counts.</p>
+<p>Kobi reads data from a repository when a person requests its certificate or when the app is installed on it. The data consists of repository details, commit history (author names, email addresses, account names, messages, signatures and changed files), the commits and reviews of pull requests, and the files in <code>.kobi/</code>. If an AI commit names a co-author by a GitHub no-reply address, Kobi also reads the public profile of that account to verify that it exists. Kobi uses only the author and result of a review. GitHub includes code changes in commit details. Kobi uses only the file names and line counts.</p>
 <h2>Purpose of processing</h2>
 <p>The data is used only to produce certificates, badges and check results. Kobi does not sell data, use it for advertising, or use it to train AI models.</p>
 <h2>Retention</h2>
@@ -193,7 +196,7 @@ ${signs ? '<p>If the app is installed on a public repository, each push to the d
 });
 
 const TICK = { human: 'Human', assisted: 'AI-assisted', ai: 'AI agent', unknown: 'Unattributed' };
-const meter = (label, share) => `<div><div class="meter-label"><span>${label}</span><span>${share === null ? 'Not enough evidence' : `Human ${percent(share)} · AI ${aiPercent(share)}`}</span></div>
+const meter = (label, share, range) => `<div><div class="meter-label"><span>${label}</span><span>${share === null ? 'Not enough evidence' : `Human ${span(range)} · AI ${aiSpan(range)}`}</span></div>
 <div class="meter"${share === null ? ' data-empty' : ''}><i style="width:${share === null ? 0 : (share * 100).toFixed(1)}%"></i></div></div>`;
 
 function benchmarkCard(b) {
@@ -218,7 +221,7 @@ export function certificatePage(r, { publicUrl, installUrl }) {
 
   return layout({
     title: `${r.repo.fullName} · Kobi certificate`,
-    description: `${r.repo.fullName}: ${r.status}, reliability ${score}.`,
+    description: `${r.repo.fullName}: ${statusLabel(r.status)}, traceability score ${score}.`,
     page: 'certificate',
     body: `<div class="topbar"><a class="chip" href="/">New audit</a><span>${install(installUrl, 'chip')}<button class="chip bright" type="button" data-copy="${esc(link)}">Copy public link</button></span></div>
 <main class="sheet"><div class="sheet-inner">
@@ -226,8 +229,8 @@ export function certificatePage(r, { publicUrl, installUrl }) {
 <div class="ident"><svg viewBox="0 0 128 118" width="92" height="85" aria-hidden="true">${mascot(true)}</svg><div><b>Kobi</b><span class="lab">CERTIFICATE</span></div></div>
 <div class="number"><span class="lab">CERTIFICATE NO.</span><span class="mono">${esc(r.certificate)}</span></div>
 <div class="summary">
-<div><span class="lab">HUMAN CONTRIBUTION</span><span class="big">${r.humanShare === null ? 'n/a' : percent(r.humanShare)}</span></div>
-<div class="meters">${meter('BY COMMITS', r.humanShare)}${meter('BY LINES CHANGED', r.lineHumanShare)}</div>
+<div><span class="lab">DECLARED HUMAN SHARE</span><span class="big">${r.humanShare === null ? 'n/a' : span(r.humanShareRange)}</span></div>
+<div class="meters">${meter('BY COMMITS', r.humanShare, r.humanShareRange)}${meter('BY LINES CHANGED', r.lineHumanShare, humanShareRange(lines))}</div>
 </div>
 </section>
 <section class="panel">
@@ -237,19 +240,19 @@ export function certificatePage(r, { publicUrl, installUrl }) {
 <span class="mono soft">${w.truncated ? `latest ${w.commits} commits` : `${w.commits} commits`} · ${lineCount.toLocaleString('en-US')} lines from ${w.sampled} sampled commits</span>
 </section>
 <section class="panel score">
-<svg viewBox="0 0 200 200" width="132" height="132" role="img" aria-label="Reliability ${score}${r.score === null ? '' : ' out of 10'}"><circle cx="100" cy="100" r="90" fill="none" stroke="rgba(242,246,255,.7)" stroke-width="3" stroke-dasharray="2 26.6"/><circle cx="100" cy="100" r="70" fill="none" stroke="rgba(242,246,255,.25)" stroke-width="14"/>${r.score ? `<circle cx="100" cy="100" r="70" fill="none" stroke="#F2F6FF" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="${r.score * 10} 100" transform="rotate(-90 100 100)"/>` : ''}<text x="100" y="110" text-anchor="middle" class="mono" font-weight="700" font-size="48" fill="#F2F6FF">${score}</text>${r.score === null ? '' : '<text x="100" y="132" text-anchor="middle" class="mono" font-size="12" fill="#C4D6FF">OF 10.0</text>'}</svg>
-<div><span class="stamp">${r.status.toUpperCase()}</span><b>Confidence: ${r.confidence}</b><p class="soft">The score expresses the traceability of the history. It does not measure the proportion of human work.</p></div>
+<svg viewBox="0 0 200 200" width="132" height="132" role="img" aria-label="Traceability score ${score}${r.score === null ? '' : ' out of 10'}"><circle cx="100" cy="100" r="90" fill="none" stroke="rgba(242,246,255,.7)" stroke-width="3" stroke-dasharray="2 26.6"/><circle cx="100" cy="100" r="70" fill="none" stroke="rgba(242,246,255,.25)" stroke-width="14"/>${r.score ? `<circle cx="100" cy="100" r="70" fill="none" stroke="#F2F6FF" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="${r.score * 10} 100" transform="rotate(-90 100 100)"/>` : ''}<text x="100" y="110" text-anchor="middle" class="mono" font-weight="700" font-size="48" fill="#F2F6FF">${score}</text>${r.score === null ? '' : '<text x="100" y="132" text-anchor="middle" class="mono" font-size="12" fill="#C4D6FF">OF 10.0</text>'}</svg>
+<div><span class="stamp">${statusLabel(r.status).toUpperCase()}</span><b>Confidence: ${r.confidence}</b><p class="soft">The score expresses the traceability of the history. It does not measure the proportion of human work or the quality of the content.</p></div>
 <ul class="signals">${r.signals.map((s) => `<li><span>${s.label}</span><span class="mono">${s.value === null ? 'n/a' : percent(s.value)}</span><small>${s.detail} · weight ${s.weight}</small></li>`).join('')}</ul>
 </section>
 <section class="panel">
 <span class="lab">COMMITS BY ORIGIN</span>
 <dl class="counts">${[['Human', counts.human], ['AI-assisted', counts.assisted], ['AI agent', counts.ai], ['Unattributed', counts.unknown], ['Automation', counts.automation]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
 ${tools.length ? `<p class="soft">AI tools declared: ${tools.map(([t, n]) => `${esc(t)} (${n})`).join(', ')}</p>` : ''}
-<p class="soft">Each AI-assisted commit is counted as half human and half AI. Kobi evaluates declared evidence. AI use that is not declared is reported as human.</p>
+<p class="soft">Each AI-assisted commit is counted as half human and half AI. Kobi evaluates declared evidence. AI use that is not declared is reported as human. Where a share is a range, the lower figure assumes that every unattributed commit was made by AI, and the higher figure that every one was made by a person.</p>
 </section>
 ${r.files.length ? `<section class="outline"><span class="lab">FILES</span>
 <p class="legend">${Object.entries(TICK).map(([k, v]) => `<span><i class="tick ${k}"></i>${v}</span>`).join('')}<span>oldest to newest</span></p>
-<ul>${r.files.map((f) => `<li><span class="mono path">${esc(f.path)}</span><span class="ticks" role="img" aria-label="${f.commits} commits">${f.ticks.map((k) => `<i class="tick ${k}" title="${TICK[k]}"></i>`).join('')}</span><span class="mono soft">${f.humanShare === null ? 'Unattributed' : `H ${percent(f.humanShare)} · A ${aiPercent(f.humanShare)}`}</span></li>`).join('')}</ul></section>` : ''}
+<ul>${r.files.map((f) => `<li><span class="mono path">${esc(f.path)}</span><span class="ticks" role="img" aria-label="${f.commits} commits">${f.ticks.map((k) => `<i class="tick ${k}" title="${TICK[k]}"></i>`).join('')}</span><span class="mono soft">${f.humanShare === null ? 'Unattributed' : `H ${span(f.humanShareRange)} · A ${aiSpan(f.humanShareRange)}`}</span></li>`).join('')}</ul></section>` : ''}
 ${flags.length || r.configError ? `<section class="outline"><span class="lab">FLAGS</span><ul>${r.configError ? `<li>.kobi/config.json was ignored: ${esc(r.configError)}</li>` : ''}${flags.slice(0, 20).map(([sha, why]) => `<li>${commit(sha)}<span class="path">${esc(why)}</span></li>`).join('')}</ul>${flags.length > 20 ? `<p class="soft">and ${flags.length - 20} more</p>` : ''}</section>` : ''}
 <section class="panel"><span class="lab">BENCHMARKS</span><ul class="benches">${r.benchmarks.map(benchmarkCard).join('')}</ul></section>
 <section class="panel" id="embed" data-badge="${esc(badge)}" data-link="${esc(link)}">
