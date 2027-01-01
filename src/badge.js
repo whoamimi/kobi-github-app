@@ -33,19 +33,20 @@ const SCALES = [0.5, 3];
 
 const LOBES = [[50, 26], [74.7, 44], [65.3, 73], [34.7, 73], [25.3, 44]];
 const lobes = LOBES.map(([x, y], i) => `<circle class="lobe" style="animation-delay:${-0.8 * i}s" cx="${x}" cy="${y}" r="21"/>`).join('') + '<circle cx="50" cy="52" r="26"/>';
-const eyes = (color, width) => `<g class="look"><g class="blink" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"><path d="M41 46Q38 52 41 58"/><path d="M59 46Q62 52 59 58"/></g></g>`;
 const cap = '<g class="cap"><g transform="translate(62 24) rotate(14) scale(1.4)"><path d="M-13 3V14Q0 21 13 14V3Z" fill="#081028"/><path d="M-25 0L0-9 25 0 0 9Z" fill="#081028" stroke="#081028" stroke-width="2" stroke-linejoin="round"/><path d="M0 0L21 2" stroke="#FFD84D" stroke-width="1.4" stroke-linecap="round"/><circle r="1.9" fill="#FFD84D"/><g transform="translate(21 2) rotate(-20)"><g class="tassel"><path d="M0 0V14" stroke="#FFD84D" stroke-width="2" stroke-linecap="round"/><path d="M0 12Q-3 16.5 0 21 3 16.5 0 12Z" fill="#FFD84D"/></g></g></g></g>';
 
-/** The mascot in a 128x118 box: plain blue, or white with a graduation cap. */
-export const mascot = (withCap) => withCap
-  ? `<g transform="translate(2 18)"><g fill="none" stroke="#081028" stroke-width="8">${lobes}</g><g fill="#F2F6FF">${lobes}</g>${eyes('#081028', 4)}</g>${cap}`
-  : `<defs><linearGradient id="kobi" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop stop-color="#2A8BFF"/><stop offset="1" stop-color="#0236E6"/></linearGradient></defs><g transform="translate(2 18)"><g fill="url(#kobi)">${lobes}</g>${eyes('#fff', 5)}</g>`;
+/** The large mascot of the certificate page in a 128x118 box: white, with a graduation cap. */
+export const mascot = () => `<g transform="translate(2 18)"><g fill="none" stroke="#081028" stroke-width="8">${lobes}</g><g fill="#F2F6FF">${lobes}</g><g class="look"><g class="blink" fill="none" stroke="#081028" stroke-width="4" stroke-linecap="round"><path d="M41 46Q38 52 41 58"/><path d="M59 46Q62 52 59 58"/></g></g></g>${cap}`;
 
-const STYLE = '.lobe,.blink{transform-box:fill-box;transform-origin:center}.lobe{animation:p 4.2s ease-in-out infinite}.blink{animation:b 4.6s ease-in-out infinite}.look{animation:l 7.5s ease-in-out infinite}.tassel{animation:s 2.6s ease-in-out infinite}@keyframes p{50%{transform:scale(1.08)}}@keyframes b{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.08)}}@keyframes l{0%,35%,100%{transform:none}45%,60%{transform:translateX(3px)}72%,88%{transform:translateX(-3px)}}@keyframes s{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}@media(prefers-reduced-motion:reduce){.lobe,.blink,.look,.tassel{animation:none}}';
+// The avatar of a badge, drawn from the brand's pictures without the space and the white around them. The flower is 100
+// wide and 96 high, and its middle is at 0, 0 with or without the cap, so the cap never moves it.
+const eyes = '<g class="blink" fill="none" stroke-width="7" stroke-linecap="round"><path d="M-14-7.5Q-4 2.4-14 12.3"/><path d="M14-7.5Q4 2.4 14 12.3"/></g>';
+const SOLID = `<linearGradient id="k" x2="0" y2="1"><stop stop-color="#1A85F9"/><stop offset=".4" stop-color="#0552F8"/><stop offset="1" stop-color="#013DEC"/></linearGradient><path fill="url(#k)" d="M-23.2-28.7A23.6 23.6 0 0 1 23.2-28.7 23.6 23.6 0 0 1 37.9 15.3 23.6 23.6 0 0 1 0 41.7 23.6 23.6 0 0 1-37.9 15.3 23.6 23.6 0 0 1-23.2-28.7Z"/><g stroke="#fff">${eyes}</g>`;
+const OUTLINE = `<path fill="none" stroke-width="9" stroke-linejoin="round" d="M-19-22.9A19.1 19.1 0 1 1 19-22.9 19.1 19.1 0 1 1 31.5 13.1 19.1 19.1 0 1 1 0 34.7 19.1 19.1 0 1 1-31.5 13.1 19.1 19.1 0 1 1-19-22.9Z"/>${eyes}`;
+/** `gap` is the colour behind the cap, which shows between its parts. */
+const capOn = (gap) => `<g class="cap" stroke-linejoin="round"><path stroke-width="1" d="M12.3-48.4 25.5-36.6 41.8-34.1 39.5-28.5Q31-33 22-32L13-38Z"/><path stroke="${gap}" stroke-width="9" d="M6-58 34.5-56 53-37 26.3-39.5Z"/><path stroke-width="3" d="M6-58 34.5-56 53-37 26.3-39.5Z"/><path fill="none" stroke="${gap}" stroke-width="3" stroke-linecap="round" d="M30.7-47.9Q39-43 41-38"/><path fill="none" stroke-width="3" d="M50.5-37V-29"/><ellipse cx="50" cy="-26" rx="2.8" ry="4.5" stroke="none"/></g>`;
 
-// The square around the mascot's outline, with or without the cap. Its middle goes in the middle of the pill's round
-// end, so the mascot is level with the text and equally far from the edge on three sides.
-const FRAMES = { plain: '2 17.5 100 100', cap: '-1 10.2 106 106' };
+const STYLE = '.blink{transform-box:fill-box;transform-origin:center;animation:b 4.6s ease-in-out infinite}@keyframes b{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.08)}}@media(prefers-reduced-motion:reduce){.blink{animation:none}}';
 
 const measure = (chars) => chars.reduce((sum, c) => sum + (WIDTHS[c.charCodeAt()] ?? WIDTHS[64]), 0);
 
@@ -59,14 +60,19 @@ function fit(value, max) {
   return { text: chars.join(''), width: measure(chars) };
 }
 
-/** @param title the full statement, for screen readers and as a tooltip. The pill itself only has room for the result. */
+/**
+ * The avatar is in the middle of the pill's round end. The label is in the middle between it and the value, and the value
+ * in the middle of its part. Capitals and digits are 80 high, so a baseline at 140 puts them level with the avatar.
+ * @param title the full statement, for screen readers and as a tooltip. The pill itself only has room for the result.
+ */
 export function pill({ theme: t, label, value, title, withCap = false }) {
   const a = fit(label, MAX_LABEL * 10);
-  const b = fit(value, MAX_WIDTH * 10 - a.width - 390);
-  const split = a.width + 260;
+  const b = fit(value, MAX_WIDTH * 10 - a.width - 396);
+  const split = a.width + 266;
   const width = Math.ceil((split + b.width + 130) / 10) * 10;
-  const text = (x, part, color) => `<text x="${x}" y="138" textLength="${part.width}" fill="${color}">${esc(part.text)}</text>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width / 10}" height="${HEIGHT}" viewBox="0 0 ${width} 200" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title><style>${STYLE}</style><clipPath id="p"><rect width="${width}" height="200" rx="100"/></clipPath><g clip-path="url(#p)"><rect width="${split}" height="200" fill="${t.label}"/><rect x="${split}" width="${width - split}" height="200" fill="${t.value}"/></g><rect x="5" y="5" width="${width - 10}" height="190" rx="95" fill="none" stroke="${t.line}" stroke-width="10"/><svg x="30" y="30" width="140" height="140" overflow="visible" viewBox="${withCap ? FRAMES.cap : FRAMES.plain}">${mascot(withCap)}</svg><g font-family="Verdana,DejaVu Sans,sans-serif" font-size="110">${text(210, a, t.ink)}${text(split + 50, b, t.light)}</g></svg>`;
+  const text = (x, part, color) => `<text x="${x}" y="140" textLength="${part.width}" fill="${color}">${esc(part.text)}</text>`;
+  const avatar = t === THEMES.blueprint && !withCap ? SOLID : `<g fill="${t.ink}" stroke="${t.ink}">${OUTLINE}${withCap ? capOn(t.label) : ''}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width / 10}" height="${HEIGHT}" viewBox="0 0 ${width} 200" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title><style>${STYLE}</style><clipPath id="p"><rect width="${width}" height="200" rx="100"/></clipPath><g clip-path="url(#p)"><rect width="${split}" height="200" fill="${t.label}"/><rect x="${split}" width="${width - split}" height="200" fill="${t.value}"/></g><rect x="5" y="5" width="${width - 10}" height="190" rx="95" fill="none" stroke="${t.line}" stroke-width="10"/><g transform="translate(100 100)scale(1.32)">${avatar}</g><g font-family="Verdana,DejaVu Sans,sans-serif" font-size="110">${text(216, a, t.ink)}${text((width + split - b.width) / 2, b, t.light)}</g></svg>`;
 }
 
 /** The badge at `scale` times its default size (0.5 to 3), as in badgen. Only the outer size changes, so it stays sharp. */

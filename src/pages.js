@@ -226,7 +226,7 @@ export function certificatePage(r, { publicUrl, installUrl }) {
     body: `<div class="topbar"><a class="chip" href="/">New audit</a><span>${install(installUrl, 'chip')}<button class="chip bright" type="button" data-copy="${esc(link)}">Copy public link</button></span></div>
 <main class="sheet"><div class="sheet-inner">
 <section class="panel head">
-<div class="ident"><svg viewBox="0 0 128 118" width="92" height="85" aria-hidden="true">${mascot(true)}</svg><div><b>Kobi</b><span class="lab">CERTIFICATE</span></div></div>
+<div class="ident"><svg viewBox="0 0 128 118" width="92" height="85" aria-hidden="true">${mascot()}</svg><div><b>Kobi</b><span class="lab">CERTIFICATE</span></div></div>
 <div class="number"><span class="lab">CERTIFICATE NO.</span><span class="mono">${esc(r.certificate)}</span></div>
 <div class="summary">
 <div><span class="lab">DECLARED HUMAN SHARE</span><span class="big">${r.humanShare === null ? 'n/a' : span(r.humanShareRange)}</span></div>

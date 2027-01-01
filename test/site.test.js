@@ -57,15 +57,14 @@ test('badges are 20px high, within the maximum width, and centre the mascot on t
     assert.equal(height, '20');
     assert.ok(width <= MAX_WIDTH, svg);
     assert.equal(Number(box), width * 10);
-    const end = [...svg.matchAll(/<text x="(\d+)" y="138" textLength="(\d+)"/g)].map(([, x, w]) => Number(x) + Number(w));
-    assert.ok(end[1] <= box - 80, svg);
-    // The round end has a radius of 100, so its middle is at 100, 100.
-    const [, x, y, w, h, frame] = svg.match(/<svg x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" overflow="visible" viewBox="([^"]+)"/).map((v, i) => (i > 0 && i < 5 ? Number(v) : v));
-    assert.deepEqual([x + w / 2, y + h / 2], [100, 100]);
-    // The mascot's body is 18 down and 2 across. Its lobes reach from 4 to 96 and 5 to 94; with the cap and outline, from 10 to 116.
-    const [left, top, side] = frame.split(' ').map(Number);
-    const middle = svg.includes('class="cap"') ? 63 : 67.5;
-    assert.ok(Math.abs(left + side / 2 - 52) < 0.5 && Math.abs(top + side / 2 - middle) < 0.5, frame);
+    const [label, value] = [...svg.matchAll(/<text x="([\d.]+)" y="140" textLength="(\d+)"/g)].map(([, x, w]) => [Number(x), Number(x) + Number(w)]);
+    const split = Number(svg.match(/<rect x="(\d+)" width/)[1]);
+    assert.equal(value[0] - split, box - value[1], 'the value is in the middle of its part');
+    assert.ok(value[0] - split >= 65);
+    // The round end has a radius of 100, so its middle is at 100, 100. The flower is 132 wide there.
+    assert.match(svg, /<g transform="translate\(100 100\)scale\(1\.32\)">/);
+    assert.equal(label[0] - 166, split - label[1], 'the label is in the middle between the avatar and the value');
+    assert.doesNotMatch(svg, /<image/);
   }
 });
 
