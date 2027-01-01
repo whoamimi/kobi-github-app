@@ -28,7 +28,7 @@ const AGENTS = [
 const TRAILER = /^(co-authored-by|assisted-by|generated-by):\s*(.+?)\s*$/gim;
 const FOOTER = /^\W*generated (?:with|by) \[?(claude code|github copilot|cursor|codex|openai codex|devin|jules|gemini cli|aider)\b/im;
 
-function matchAgent({ name = '', email = '', login = '' }) {
+export function matchAgent({ name = '', email = '', login = '' }) {
   return AGENTS.find((a) =>
     (email && a.email?.test(email)) || (login && a.login?.test(login)) || (name && a.name?.test(name)))?.tool ?? null;
 }
@@ -44,8 +44,16 @@ function trailers(message) {
 const namesPerson = ({ name, email }) =>
   email.includes('@') && !/^(no-?reply|ai|bot|agent)@/i.test(email) && !/\[bot\]/i.test(name + email);
 
-/** @param c a commit object from GitHub's REST API */
-export function classifyCommit(c) {
+/** The people a commit names as co-authors. Anyone can write a name here, so this alone does not show that they exist. */
+export const coAuthors = (message) => trailers(message ?? '').filter((t) =>
+  t.key === 'co-authored-by' && t.email && !matchAgent(t) && !/\[bot\]/i.test(t.name + t.email));
+
+/**
+ * @param c      a commit object from GitHub's REST API
+ * @param people the email addresses that belong to a person's account, from findPeople(). A co-author who is not among
+ *               them does not make a commit accountable. The class of a commit does not depend on this.
+ */
+export function classifyCommit(c, people = new Set()) {
   const message = c.commit.message ?? '';
   const author = { name: c.commit.author?.name, email: c.commit.author?.email, login: c.author?.login };
   const base = { sha: c.sha, tool: null, accountable: null };
@@ -53,8 +61,7 @@ export function classifyCommit(c) {
   if ((c.parents?.length ?? 0) > 1) return { ...base, kind: 'merge', evidence: 'More than one parent' };
 
   const lines = trailers(message);
-  const humanCoAuthor = lines.some((t) =>
-    t.key === 'co-authored-by' && t.email && !matchAgent(t) && !/\[bot\]/i.test(t.name + t.email));
+  const humanCoAuthor = coAuthors(message).some((t) => people.has(t.email.toLowerCase()));
 
   // Aider writes "Jane Doe (aider)": a person driving the tool, not an agent account.
   const aiderDriver = /\(aider\)$/i.test(author.name ?? '');
@@ -92,4 +99,11 @@ export const isAi = (kind) => kind === 'ai' || kind === 'assisted';
 export function humanShare({ human = 0, assisted = 0, ai = 0 }) {
   const total = human + assisted + ai;
   return total ? (human + assisted / 2) / total : null;
+}
+
+/** The share if every unattributed commit were by AI, and if every one were human. Returns null when there are no commits. */
+export function humanShareRange({ human = 0, assisted = 0, ai = 0, unknown = 0 }) {
+  const total = human + assisted + ai + unknown;
+  const known = human + assisted / 2;
+  return total ? { low: known / total, high: (known + unknown) / total } : null;
 }

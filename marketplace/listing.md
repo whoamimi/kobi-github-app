@@ -111,7 +111,7 @@ Transparency disclosures:
 > - Reads agent policy from the base branch, so a pull request cannot relax its own restrictions
 >
 > ## Data Governance
-> - **Processed:** commit history, pull request commits and `.kobi/` files. GitHub includes code changes in commit details; Kobi uses only file names and line counts.
+> - **Processed:** commit history, pull request commits and reviews, and `.kobi/` files. GitHub includes code changes in commit details; Kobi uses only file names and line counts.
 > - **Retention:** no database. Reports remain in server memory and a temporary Vercel cache for up to 24 hours.
 > - **Confidentiality:** private repository results appear only in GitHub checks unless the repository enables a public badge.
 > - **Hosting:** Vercel, which retains server logs.

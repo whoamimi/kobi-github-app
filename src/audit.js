@@ -1,25 +1,18 @@
 import { createHash } from 'node:crypto';
-import { classifyCommit, humanShare, isAi } from './attribution.js';
+import { classifyCommit, humanShare, humanShareRange, isAi } from './attribution.js';
 import { runBenchmarks } from './benchmarks.js';
 import { agentMayEdit, ConfigError, CONFIG_PATH, EVALS_PATH, matchesAny, parseConfig } from './config.js';
-import { scoreHistory, viaPullRequest } from './score.js';
+import { findApproved, findPeople, mapLimit, readPages } from './people.js';
+import { scoreHistory } from './score.js';
 
 const DOCUMENTS = ['**/*.md', '**/*.mdx', '**/*.rst', '**/*.tex', '**/*.ipynb', '**/*.txt'];
 const GENERATED = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Gemfile\.lock|composer\.lock|go\.sum|node_modules\/.*|vendor\/.*|dist\/.*)$/;
 
 // Anonymous calls share 60 requests an hour, so they get a smaller sample.
+// details: commits whose files and approvals are read. pulls: rebase merges whose commits are matched.
 const LIMITS = { token: { pages: 3, details: 100, pulls: 50 }, anonymous: { pages: 1, details: 10, pulls: 0 } };
 
 export class NotFound extends Error {}
-
-async function mapLimit(items, limit, fn) {
-  const out = new Array(items.length);
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) { const i = next++; out[i] = await fn(items[i]); }
-  }));
-  return out;
-}
 
 async function readFile(gh, base, path, ref, token) {
   try {
@@ -40,55 +33,13 @@ export async function readConfig(gh, base, ref, token) {
   }
 }
 
-async function commitFiles(gh, base, classified, limit, token) {
-  const sample = classified.filter((c) => c.kind !== 'merge' && c.kind !== 'automation').slice(0, limit);
+const sampleOf = (classified, limit) => classified.filter((c) => c.kind !== 'merge' && c.kind !== 'automation').slice(0, limit);
+
+async function commitFiles(gh, base, sample, token) {
   return mapLimit(sample, 8, async (c) => {
     const { files = [] } = await gh.request(`${base}/commits/${c.sha}`, { token });
     return { ...c, files };
   });
-}
-
-async function pullCommits(gh, base, number, token) {
-  const commits = [];
-  for (let page = 1; page <= 3; page++) {
-    const batch = await gh.request(`${base}/pulls/${number}/commits?per_page=100&page=${page}`, { token });
-    commits.push(...batch);
-    if (batch.length < 100) break;
-  }
-  return commits;
-}
-
-/**
- * Commits that arrived through a pull request, including rebase merges. GitHub records only the last commit of
- * a rebase merge (as `merge_commit_sha`, which API versions from 2026-03-10 drop), so the ones before it are matched against the commits listed on the pull request.
- */
-async function findReviewed(gh, base, branch, commits, classified, limits, token) {
-  const reviewed = viaPullRequest(commits);
-  const pending = (sha) => bySha.has(sha) && !reviewed.has(sha);
-  const bySha = new Map(commits.filter((_, i) => !['merge', 'automation'].includes(classified[i].kind)).map((c) => [c.sha, c]));
-  if (![...bySha.keys()].some(pending)) return reviewed;
-
-  const oldest = Math.min(...commits.map((c) => Date.parse(c.commit.committer.date)));
-  const merged = [];
-  for (let page = 1; page <= limits.pages; page++) {
-    const batch = await gh.request(`${base}/pulls?state=closed&base=${encodeURIComponent(branch)}&sort=updated&direction=desc&per_page=100&page=${page}`, { token });
-    merged.push(...batch.filter((p) => p.merged_at && bySha.has(p.merge_commit_sha)));
-    if (batch.length < 100 || Date.parse(batch.at(-1).updated_at) < oldest) break;
-  }
-  for (const p of merged) reviewed.add(p.merge_commit_sha);
-
-  const parent = (c) => c.parents[0]?.sha;
-  const unclear = merged.filter((p) => pending(parent(bySha.get(p.merge_commit_sha)))).slice(0, limits.pulls);
-  await mapLimit(unclear, 8, async (p) => {
-    const same = (a, b) => a.commit.message === b.commit.message && a.commit.author?.date === b.commit.author?.date;
-    let c = bySha.get(p.merge_commit_sha);
-    for (const original of (await pullCommits(gh, base, p.number, token)).filter((o) => o.parents.length < 2).reverse()) {
-      if (!c || !same(c, original)) break; // a squash merge stops at its first commit
-      reviewed.add(c.sha);
-      c = bySha.get(parent(c));
-    }
-  });
-  return reviewed;
 }
 
 /** Counts AI-involved commits that touched a path the policy does not allow. */
@@ -133,7 +84,7 @@ function fileHistories(details, globs) {
   }
   const all = [...files].map(([path, ticks]) => {
     const counts = tally(ticks.map((kind) => ({ kind })));
-    return { path, commits: ticks.length, ticks: ticks.slice(-20), humanShare: humanShare(counts) };
+    return { path, commits: ticks.length, ticks: ticks.slice(-20), humanShare: humanShare(counts), humanShareRange: humanShareRange(counts) };
   });
   const documents = all.filter((f) => matchesAny(f.path, globs ?? DOCUMENTS));
   return (documents.length || globs ? documents : all).sort((a, b) => b.commits - a.commits || a.path.localeCompare(b.path)).slice(0, 12);
@@ -182,7 +133,8 @@ export async function auditRepo(gh, { owner, repo, token, publicOnly = true, now
 
   const { commits, truncated } = await listCommits(gh, base, branch, token);
   const head = commits[0]?.sha ?? null;
-  const classified = commits.map(classifyCommit);
+  const people = await findPeople(gh, commits, token);
+  const classified = commits.map((c) => classifyCommit(c, people));
   let evals = null;
   if (head) {
     // Read policy and cases at the audited commit, even when consent was read from the branch.
@@ -190,9 +142,10 @@ export async function auditRepo(gh, { owner, repo, token, publicOnly = true, now
     if (publicOnly && meta.private && !cfg.config.publicBadge) throw new NotFound();
   }
   const { config, configError } = cfg ?? { config: parseConfig(null), configError: null };
-  const [details, reviewed] = await Promise.all([
-    commitFiles(gh, base, classified, limits.details, token),
-    findReviewed(gh, base, branch, commits, classified, limits, token)
+  const sample = sampleOf(classified, limits.details);
+  const [details, approved] = await Promise.all([
+    commitFiles(gh, base, sample, token),
+    findApproved(gh, base, branch, commits, sample, limits, token)
   ]);
 
   const counts = tally(classified);
@@ -214,10 +167,11 @@ export async function auditRepo(gh, { owner, repo, token, publicOnly = true, now
     window: { commits: commits.length, truncated, sampled: details.length },
     counts,
     humanShare: humanShare(counts),
+    humanShareRange: humanShareRange(counts),
     lines,
     lineHumanShare: humanShare(lines),
     tools,
-    ...scoreHistory(commits, classified, reviewed),
+    ...scoreHistory(commits, classified, { approved, checked: new Set(sample.map((c) => c.sha)) }),
     files: fileHistories(details, config.documents),
     boundary,
     benchmarks,
@@ -231,16 +185,16 @@ export async function auditPull(gh, { fullName, number, baseRef, token }) {
   // From the base, never the head: a pull request must not loosen its own limits. Read at the
   // branch's tip, because the base commit GitHub records can predate a tightened policy.
   const { config, configError } = await readConfig(gh, base, `refs/heads/${baseRef}`, token);
-  const commits = await pullCommits(gh, base, number, token);
-  const classified = commits.map(classifyCommit);
+  const commits = await readPages(gh, `${base}/pulls/${number}/commits`, 3, token);
+  const classified = commits.map((c) => classifyCommit(c));
   const aiCommits = classified.filter((c) => isAi(c.kind));
   const counts = tally(classified);
   let boundary = null;
   if (config.agents) {
-    const details = await commitFiles(gh, base, aiCommits, LIMITS.token.details, token);
+    const details = await commitFiles(gh, base, sampleOf(aiCommits, LIMITS.token.details), token);
     // GitHub lists at most 250 commits per pull request and 300 files per commit page.
     const complete = commits.length < 250 && details.length === aiCommits.length && details.every((d) => d.files.length < 300);
     boundary = { ...checkBoundaries(details, config.agents), complete };
   }
-  return { counts, humanShare: humanShare(counts), classified, boundary, configError };
+  return { counts, humanShareRange: humanShareRange(counts), classified, boundary, configError };
 }

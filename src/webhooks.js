@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { auditPull, auditRepo } from './audit.js';
-import { percent, aiPercent } from './badge.js';
+import { aiSpan, percent, span, statusLabel } from './badge.js';
 
 export function validSignature(secret, body, header) {
   if (!secret || !header) return false;
@@ -10,7 +10,9 @@ export function validSignature(secret, body, header) {
 }
 
 const cell = (v) => String(v).replace(/[|\\`<>\[\]@]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/\s+/g, ' ');
-const split = (share) => (share === null ? 'No attributable commits' : `Human ${percent(share)} · AI ${aiPercent(share)}`);
+/** Commits nobody can be named for could be by either, so both sides are given as a range. */
+const split = ({ counts: c, humanShareRange: r }) => (c.human + c.assisted + c.ai === 0 ? 'No attributable commits'
+  : `Human ${span(r)} · AI ${aiSpan(r)} (declared)`);
 const countsTable = (c) => [
   '| Human | AI-assisted | AI agent | Unattributed | Automation |', '|---|---|---|---|---|',
   `| ${c.human} | ${c.assisted} | ${c.ai} | ${c.unknown} | ${c.automation} |`].join('\n');
@@ -21,7 +23,7 @@ export function repoCheck(r, publicUrl, signed = null) {
     conclusion: r.status === 'Certified' ? 'success' : 'neutral',
     details_url: `${publicUrl}/c/${r.repo.fullName}`,
     output: {
-      title: `${r.status}${r.score === null ? '' : ` · ${r.score.toFixed(1)}/10`} · ${split(r.humanShare)}`,
+      title: `${statusLabel(r.status)}${r.score === null ? '' : ` · ${r.score.toFixed(1)}/10`} · ${split(r)}`,
       summary: [
         r.configError && `**\`.kobi/config.json\` was ignored:** ${cell(r.configError)}\n`,
         countsTable(r.counts), '',
@@ -41,7 +43,7 @@ export function repoCheck(r, publicUrl, signed = null) {
 export function pullCheck(p) {
   const b = p.boundary;
   let conclusion = 'neutral';
-  let title = split(p.humanShare);
+  let title = split(p);
   const notes = [];
   if (p.configError) {
     conclusion = 'failure';

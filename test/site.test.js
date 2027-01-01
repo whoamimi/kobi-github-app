@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { badgeMarkdown, insertBadges } from '../action/readme.js';
 import { createApp } from '../src/app.js';
+import { fileBadge, MAX_WIDTH, messageBadge, reportBadge } from '../src/badge.js';
 import { BENCHMARKS } from '../src/benchmarks.js';
 import { CATALOGUE } from '../src/catalogue.js';
 import { appEnv, claude, commit, delivery, fakeGitHub } from './helpers.js';
@@ -45,6 +46,38 @@ test('the badge lookup covers every badge', () => {
   for (const b of badges) assert.match(b.svg(), /^<svg [^]*<\/svg>$/);
 });
 
+test('badges have the height of the VitePress pill, stay within the maximum width, and centre the avatar on the round end', () => {
+  const report = { score: 8.7, status: 'Certified', humanShare: 0.86, humanShareRange: { low: 0.1, high: 1 }, issuedAt: '2026-12-31T10:00:00Z', files: [{ path: `${'W'.repeat(99)}😀.md`, commits: 1, humanShare: null }] };
+  const svgs = [
+    ...CATALOGUE.flatMap((g) => g.badges.map((b) => b.svg())), messageBadge('W'.repeat(99), 'W'.repeat(99)), fileBadge(report, report.files[0].path),
+    reportBadge({ ...report, score: null, humanShare: null, status: 'Not enough evidence' }), reportBadge({ ...report, status: 'Needs review' })
+  ];
+  for (const svg of svgs) {
+    const [, width, height, box] = svg.match(/^<svg [^>]*? width="(\d+)" height="(\d+)" viewBox="0 0 (\d+) 380"/);
+    assert.equal(height, '38');
+    assert.ok(width <= MAX_WIDTH, svg);
+    assert.equal(Number(box), width * 10);
+    // A name and a value for each line between the facts, and the same space after the last as in the VitePress pill
+    const texts = [...svg.matchAll(/<text x="(\d+)" y="(165|273)" textLength="(\d+)"/g)].map(([, x, , w]) => [Number(x), Number(x) + Number(w)]);
+    const lines = [...svg.match(/<path d="((M\d+ 82V298)+)"/)[1].matchAll(/M(\d+)/g)].map(([, x]) => Number(x));
+    assert.deepEqual(texts.map(([x]) => x), [...lines, ...lines].map((x) => x + 85));
+    const space = box - Math.max(...texts.map(([, end]) => end));
+    assert.ok(space >= 218 && space < 228, svg);
+    // The round end has a radius of 190, so its middle is at 190, 190.
+    assert.match(svg, /<g transform="translate\(190 190\)scale\(2\)">/);
+    assert.doesNotMatch(svg, /<image/);
+  }
+});
+
+test('the scale of a badge can be set, within limits', async () => {
+  const size = async (query) => (await text(createApp(), `/badges/KR-TS.svg${query}`)).match(/width="(\d+)" height="(\d+)"/).slice(1).map(Number);
+  const [width] = await size('');
+  assert.deepEqual(await size('?scale=2'), [width * 2, 76]);
+  assert.deepEqual(await size('?scale=999'), [width * 3, 114]);
+  for (const bad of ['', 'x', '0', 'NaN']) assert.deepEqual(await size(`?scale=${bad}`), [width, 38]);
+  assert.equal((await size('?scale=-4'))[1], 19);
+});
+
 test('pages say whether certificates are signed', async () => {
   const on = createApp({ env: { KOBI_CORE_URL: 'https://core.test/', KOBI_API_KEY: 'key' } });
   for (const page of ['/badges', '/guides/github', '/services']) {
@@ -62,7 +95,7 @@ test('a badge can describe one file', async () => {
   assert.match(badge, /a b\.md/);
   assert.match(badge, /50% human/);
   const missing = await text(app, '/badge/acme/notes.svg?file=%3Cscript%3E');
-  assert.match(missing, /FILE NOT LISTED/);
+  assert.match(missing, />File not listed</);
   assert.ok(!missing.includes('<script>'));
 });
 

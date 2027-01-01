@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp, parseRepo } from '../src/app.js';
-import { appEnv, claude, commit, delivery, fakeGitHub } from './helpers.js';
+import { appEnv, claude, commit, delivery, fakeGitHub, merged, review } from './helpers.js';
 
 const quiet = { error() {} };
 /** An app whose webhook replies resolve once the background audits have finished. */
@@ -36,7 +36,7 @@ test('serves certificate, JSON and badges, auditing once', async () => {
   assert.equal(page.status, 200);
   assert.match(await page.text(), /acme\/notes/);
   assert.match(badge.headers.get('content-type'), /svg/);
-  assert.match(await badge.text(), /92% human/);
+  assert.match(await badge.text(), />5\.0\/10<.*>92%</);
   const report = await (await get(app, '/api/audit/ACME/notes')).json();
   assert.equal(report.counts.human, 12);
   assert.equal(report.counts.ai, 1);
@@ -48,7 +48,7 @@ test('private repositories look missing until they opt in', async () => {
   const gh = fakeGitHub({ commits: history(), isPrivate: true, installed: true });
   const closed = createApp({ fetch: gh.fetch, env: appEnv });
   assert.equal((await get(closed, '/c/acme/notes')).status, 404);
-  assert.match(await (await get(closed, '/badge/acme/notes.svg')).text(), /REPOSITORY NOT FOUND/);
+  assert.match(await (await get(closed, '/badge/acme/notes.svg')).text(), />Repository not found</);
   gh.state.files['.kobi/config.json'] = '{"publicBadge":true}';
   assert.equal((await get(createApp({ fetch: gh.fetch, env: appEnv }), '/c/acme/notes')).status, 200);
 });
@@ -95,7 +95,7 @@ test('a push refreshes the cache and posts a provenance check', async () => {
   assert.equal(state.checks[0].status, 'completed');
   assert.equal(state.checks[0].name, 'Kobi / provenance');
   assert.equal(state.checks[0].head_sha, state.commits[0].sha);
-  assert.match(state.checks[0].output.title, /Human 92% · AI 8%/);
+  assert.match(state.checks[0].output.title, /Human 92% · AI 8% \(declared\)/);
   await app(delivery('push', { ref: 'refs/heads/feature' }));
   assert.equal(state.checks.length, 1);
 });
@@ -275,27 +275,70 @@ test('a broken shared cache falls back to memory', async () => {
   assert.equal(audits(state), 1);
 });
 
-test('rebase-merged pull requests count towards the review signal', async () => {
+/** The review signal of a repository, as "approved/checked". */
+async function approvals(github, env = { GITHUB_TOKEN: 't' }) {
+  const report = await (await get(createApp({ fetch: fakeGitHub(github).fetch, env }), '/api/audit/acme/notes')).json();
+  return report.signals.find((s) => s.id === 'review').detail.match(/^(\d+) of (\d+) commits checked$/).slice(1).join('/');
+}
+
+test('only an approval by another person who is involved counts', async () => {
+  const c = commit({ message: 'Squashed (#4)', parents: [] });
+  const with_ = (...list) => approvals({ commits: [c], closedPulls: [merged(4, c.sha, 'jane')], reviews: { 4: list } });
+  assert.equal(await with_(review()), '1/1');
+  assert.equal(await with_(review('sam', { author_association: 'CONTRIBUTOR' })), '1/1');
+  assert.equal(await with_(review('sam', { state: 'CHANGES_REQUESTED' }), review(), review('sam', { state: 'COMMENTED' })), '1/1');
+  for (const [why, ...list] of [
+    ['none'], ['the author', review('jane')], ['a stranger', review('sam', { author_association: 'NONE' })],
+    ['a bot', review('ci', { user: { login: 'ci[bot]', type: 'Bot' } })], ['an agent', review('Copilot')],
+    ['taken back', review(), review('sam', { state: 'CHANGES_REQUESTED' })], ['dismissed', review('sam', { state: 'DISMISSED' })],
+    ['after the merge', review('sam', { submitted_at: '2026-12-03T00:00:00Z' })], ['a deleted account', review('sam', { user: null })]
+  ]) assert.equal(await with_(...list), '0/1', why);
+  // The number in the message names a real, approved pull request, but this commit was not merged by it.
+  assert.equal(await approvals({ commits: [c], closedPulls: [merged(4, 'e'.repeat(40))], reviews: { 4: [review()] } }), '0/1');
+});
+
+test('approval of a merge covers the commits it brought in, except the approver\'s own', async () => {
+  const commits = [
+    commit({ sha: 'm', message: 'Merge pull request #4 from x/y', parents: ['b', 'f2'] }),
+    commit({ sha: 'f2', parents: ['f1'] }), commit({ sha: 'f1', login: 'sam', parents: ['a'] }),
+    commit({ sha: 'b', parents: ['a'] }), commit({ sha: 'a', parents: [] })
+  ];
+  assert.equal(await approvals({ commits, closedPulls: [merged(4, 'm')], reviews: { 4: [review()] } }), '1/4');
+  assert.equal(await approvals({ commits, closedPulls: [merged(4, 'm')], reviews: { 4: [review(), review('kim')] } }), '2/4');
+});
+
+test('approval of a rebase merge covers each of its commits', async () => {
   const at = (day) => `2026-12-0${day}T00:00:00Z`;
   const chain = (...messages) => messages.reduce((list, message, i) => [commit({ message, authored: at(i + 1), parents: [list[0]?.sha ?? 'root'] }), ...list], []);
   // Oldest to newest: a direct push, a three-commit rebase merge, and a squash merge with a custom title.
   const commits = chain('direct', 'one', 'two', 'three', 'direct again', 'custom title');
   const [squashed, , three, two, one] = commits;
   const original = (c) => commit({ message: c.commit.message, authored: c.commit.author.date });
-  const closedPulls = [
-    { number: 8, merged_at: at(9), updated_at: at(9), merge_commit_sha: squashed.sha },
-    { number: 7, merged_at: at(9), updated_at: at(9), merge_commit_sha: three.sha },
-    { number: 6, merged_at: null, updated_at: at(9), merge_commit_sha: commits.at(-1).sha }
-  ];
-  const pullsById = { 7: [one, two, three].map(original), 8: [commit({ message: 'a' }), commit({ message: 'b' })] };
-  const review = async (env) => {
-    const { fetch } = fakeGitHub({ commits, closedPulls, pullsById });
-    const report = await (await get(createApp({ fetch, env }), '/api/audit/acme/notes')).json();
-    return report.signals.find((s) => s.id === 'review').detail;
+  const github = {
+    commits,
+    closedPulls: [merged(8, squashed.sha), merged(7, three.sha), { ...merged(6, commits.at(-1).sha), merged_at: null }],
+    pullsById: { 7: [one, two, three].map(original), 8: [commit({ message: 'a' }), commit({ message: 'b' })] },
+    reviews: { 6: [review()], 7: [review()], 8: [review()] }
   };
-  assert.equal(await review({ GITHUB_TOKEN: 't' }), '4 of 6 commits');
-  // Without a token Kobi spends one request on this, so it credits only the commit GitHub names.
-  assert.equal(await review({}), '2 of 6 commits');
+  assert.equal(await approvals(github), '4/6');
+  // Without a token Kobi does not read the commits of a pull request, so it credits only the one GitHub names.
+  assert.equal(await approvals(github, {}), '2/6');
+});
+
+test('a named co-author has to be a real person', async () => {
+  const accountable = async (by, commits = []) => {
+    const users = { sam: { login: 'sam', id: 5, type: 'User' }, acme: { login: 'acme', id: 6, type: 'Organization' } };
+    const github = fakeGitHub({ commits: [claude({ message: `x\n\nCo-authored-by: ${by}` }), ...commits], users });
+    const report = await (await get(createApp({ fetch: github.fetch }), '/api/audit/acme/notes')).json();
+    return report.signals.find((s) => s.id === 'accountability').value === 1;
+  };
+  assert.equal(await accountable('Sam <5+sam@users.noreply.github.com>'), true);
+  assert.equal(await accountable('Sam <sam@users.noreply.github.com>'), true);
+  assert.equal(await accountable('Jane <jane@example.com>', [commit()]), true);
+  for (const by of ['Jane <jane@example.com>', 'Sam <9+sam@users.noreply.github.com>', 'Nobody <1+nobody@users.noreply.github.com>', 'Acme <6+acme@users.noreply.github.com>']) {
+    assert.equal(await accountable(by), false, by);
+  }
+  assert.equal(await accountable('Jane <jane@example.com>', [commit({ login: null })]), false);
 });
 
 test('a push to a public repository links a signed certificate, when Kobi Core is set up', async () => {

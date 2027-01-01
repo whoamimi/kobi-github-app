@@ -1,12 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { auditRepo, listCommits, NotFound } from './audit.js';
-import { benchmarkBadge, fileBadge, messageBadge, reportBadge } from './badge.js';
+import { benchmarkBadge, fileBadge, messageBadge, reportBadge, scaled } from './badge.js';
 import { createCache } from './cache.js';
 import { sampleBadge } from './catalogue.js';
 import { createCertifier } from './core.js';
 import { GitHub } from './github.js';
 import { badgesPage, githubGuide, guidesPage, servicesPage, wordpressGuide } from './guides.js';
 import { certificatePage, landingPage, messagePage, privacyPage, supportPage } from './pages.js';
+import { findPeople } from './people.js';
 import { provenance } from './prov.js';
 import { affectedRepos, handleWebhook, validSignature } from './webhooks.js';
 
@@ -88,7 +89,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
   const html = (body, status) => reply(body, 'text/html; charset=utf-8', status, { 'content-security-policy': CSP, 'cache-control': 'no-cache' });
   // GitHub's image proxy honours max-age, so this bounds how old a README badge can be.
   const svg = (body, seconds = 300) => reply(body, 'image/svg+xml; charset=utf-8', 200, {
-    'cache-control': `public, max-age=${seconds}, s-maxage=${seconds}`, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'"
+    'cache-control': `public, max-age=${seconds}, s-maxage=${seconds}`, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'access-control-allow-origin': '*'
   });
   const json = (body, status = 200) => reply(JSON.stringify(body), 'application/json', status, { 'cache-control': 'no-cache', 'access-control-allow-origin': '*' });
 
@@ -159,11 +160,12 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
     }
 
     const [, kind, ...rest] = path.split('/');
+    const draw = (body, seconds) => svg(scaled(body, url.searchParams.get('scale')), seconds);
     const query = { theme: url.searchParams.get('theme') ?? undefined, show: url.searchParams.get('show') ?? undefined };
 
     if (kind === 'badges' && rest.length === 1 && path.endsWith('.svg')) {
       const sample = sampleBadge(rest[0].slice(0, -4));
-      if (sample) return svg(sample, 3600);
+      if (sample) return draw(sample, 3600);
     }
 
     if (kind === 'badge' && (rest.length === 2 || rest.length === 3) && path.endsWith('.svg')) {
@@ -172,13 +174,13 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
       try {
         if (!target) throw new NotFound();
         const report = await lookup(target);
-        if (rest.length === 2) return svg(url.searchParams.has('file') ? fileBadge(report, url.searchParams.get('file'), query) : reportBadge(report, query));
+        if (rest.length === 2) return draw(url.searchParams.has('file') ? fileBadge(report, url.searchParams.get('file'), query) : reportBadge(report, query));
         const bench = report.benchmarks.find((b) => b.id === rest[2]);
-        return svg(bench ? benchmarkBadge(bench, query) : messageBadge('Unknown benchmark', 'Check the badge address'));
+        return draw(bench ? benchmarkBadge(bench, query) : messageBadge('Unknown benchmark', 'Check the badge address', query));
       } catch (e) {
         // Always 200: image proxies replace error responses with a broken-image icon.
         const { title } = explain(e);
-        return svg(messageBadge(title, 'No certificate issued'), 60);
+        return draw(messageBadge(title, 'No certificate issued', query), 60);
       }
     }
     if ((kind === 'c' && rest.length === 2) || (kind === 'api' && rest[0] === 'audit' && rest.length === 3)) {
@@ -204,7 +206,7 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
         if ((await gh.request(base, { token })).private) throw new NotFound();
         // Read again, up to the same commit, because reports are cached without account names.
         const { commits } = report.repo.head ? await listCommits(gh, base, report.repo.head, token) : { commits: [] };
-        return json(provenance(report, commits, origin(req)));
+        return json(provenance(report, commits, await findPeople(gh, commits, token), origin(req)));
       } catch (e) {
         const { status, title } = explain(e);
         return json({ error: title }, status);

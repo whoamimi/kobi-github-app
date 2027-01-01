@@ -25,7 +25,7 @@ function recorder() {
   };
 }
 
-function describeHistory(commits, { boundary }) {
+function describeHistory(commits, { boundary }, people) {
   const { records, add, relate } = recorder();
   const known = new Set(commits.map((c) => c.sha));
   const outside = new Set((boundary?.violations ?? []).map((v) => v.sha));
@@ -33,7 +33,7 @@ function describeHistory(commits, { boundary }) {
     'prov:type': type(c.author.type === 'Bot' ? 'prov:SoftwareAgent' : 'prov:Person'), 'prov:label': c.author.login
   });
   for (const c of commits) {
-    const { kind, tool, accountable, evidence } = classifyCommit(c);
+    const { kind, tool, accountable, evidence } = classifyCommit(c, people);
     const revision = add('entity', `commit:${c.sha}`, { 'prov:type': type('kobi:Revision'), 'prov:label': c.sha.slice(0, 7) });
     const change = add('activity', `change:${c.sha}`, {
       'prov:endTime': time(c.commit.committer.date), 'prov:type': type('kobi:Change'), 'kobi:kind': kind, 'kobi:basis': evidence,
@@ -58,8 +58,9 @@ function describeHistory(commits, { boundary }) {
 /**
  * @param report  from auditRepo()
  * @param commits the commits it was made from, as GitHub's REST API gives them
+ * @param people  from findPeople()
  */
-export function provenance(report, commits, publicUrl) {
+export function provenance(report, commits, people, publicUrl) {
   const { records, add, relate } = recorder();
   const certificate = `certificate:${report.hash}`;
   const audit = add('activity', `audit:${report.hash}`, { 'prov:endTime': report.issuedAt, 'prov:type': type('kobi:Audit') });
@@ -69,7 +70,11 @@ export function provenance(report, commits, publicUrl) {
     'prov:type': type('prov:Bundle'), 'prov:label': report.certificate,
     'kobi:status': report.status, 'kobi:confidence': report.confidence, 'kobi:truncated': report.window.truncated,
     ...(report.score !== null && { 'kobi:traceabilityScore': { $: String(report.score), type: 'xsd:double' } }),
-    ...(report.humanShare !== null && { 'kobi:humanShare': { $: String(report.humanShare), type: 'xsd:double' } })
+    ...(report.humanShare !== null && { 'kobi:humanShare': { $: String(report.humanShare), type: 'xsd:double' } }),
+    ...(report.humanShareRange && {
+      'kobi:humanShareLow': { $: String(report.humanShareRange.low), type: 'xsd:double' },
+      'kobi:humanShareHigh': { $: String(report.humanShareRange.high), type: 'xsd:double' }
+    })
   });
   relate('wasGeneratedBy', { 'prov:entity': certificate, 'prov:activity': audit, 'prov:time': report.issuedAt });
   relate('wasAttributedTo', { 'prov:entity': certificate, 'prov:agent': kobi });
@@ -89,5 +94,5 @@ export function provenance(report, commits, publicUrl) {
     account: 'https://github.com/',
     tool: `${publicUrl}/services#tool-`
   };
-  return { prefix, ...records, bundle: { [certificate]: { prefix, ...describeHistory(commits, report) } } };
+  return { prefix, ...records, bundle: { [certificate]: { prefix, ...describeHistory(commits, report, people) } } };
 }

@@ -54,7 +54,7 @@ function badgeTail(choice, theme) {
 }
 const snippet = (format, { name, image, link }) => format === 'md'
   ? `[![${name}](${image})](${link})`
-  : `<a href="${link}"><img src="${image.replaceAll('&', '&amp;')}" alt="${name}" height="65"></a>`;
+  : `<a href="${link}"><img src="${image.replaceAll('&', '&amp;')}" alt="${name}" height="20"></a>`;
 const badgeName = (select) => select.value.startsWith('/') ? `Kobi: ${select.selectedOptions[0].text}` : select.value.startsWith('?file=') ? 'Kobi file record' : 'Kobi certificate';
 
 // Embed builder

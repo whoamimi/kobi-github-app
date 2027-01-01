@@ -29,12 +29,18 @@ ${g.id === 'signed' ? connected(coreUrl) : ''}
 ${table(g.title, ['Acronym', 'Protocol family', 'Badge preview', 'Metrics displayed', 'Notes'], g.badges.map((b) => [
     `<span class="acronym">${b.code}</span><span class="name">${b.name}</span>`,
     `${b.family}<small>${b.basis}</small>`,
-    `<img src="/badges/${b.code}.svg" alt="Sample ${b.name} badge" height="65" loading="lazy">${b.path ? `<small>${c(b.path)}</small>` : ''}`,
+    `<img src="/badges/${b.code}.svg" alt="Sample ${b.name} badge" height="20" loading="lazy">${b.path ? `<small>${c(b.path)}</small>` : ''}`,
     b.metrics.length > 1 ? `<ul>${b.metrics.map((m) => `<li>${m}</li>`).join('')}</ul>` : b.metrics[0],
     b.notes
   ]))}</section>`).join('\n')}
 <h2>Display options</h2>
-<p>The parameter ${c('theme=dark')} selects a dark background, for example ${c('.svg?theme=dark')} or ${c('.svg?show=score&theme=dark')}. It has no effect on badges with the status Needs review or Draft, or on badges without a result, because their colour denotes that status.</p>
+<p>The parameter ${c('theme=dark')} selects a dark background, for example ${c('.svg?theme=dark')} or ${c('.svg?show=score&theme=dark')}.</p>
+<p>A badge is drawn in the same way as those of <a href="https://badgen.net">badgen.net</a>: the width of its text is computed from a table of character widths. Its design is that of the pill in the VitePress plugin, and is the same in every client. The avatar wears a cap if a result is missing or the status is not Traceable. By default, a badge is 38 pixels high and at most 420 pixels wide. Longer text is shortened, and the full statement is the title of the image. The size in use depends on where the badge is displayed:</p>
+${table('Size of a badge', ['Location', 'Size'], [
+    ['README files and other Markdown on GitHub', `The default size, reduced if the column is narrower. The parameter ${c('scale')}, from 0.5 to 3, changes it, for example ${c('.svg?scale=1.5')}`],
+    ['VitePress plugin', '2.375 times the size of the surrounding text: 38 pixels high in 16-pixel text'],
+    ['WordPress plugin', 'The same proportion, with text from 8 to 13 pixels. The badge is text instead of an image, and wraps in a narrow column']
+  ])}
 <p>The procedure for embedding a badge is described in <a href="/guides/github#markdown">GitHub App and Action</a>.</p>`
 });
 
@@ -187,7 +193,7 @@ ${code(POLICY)}
 <label class="wide" id="builder-file" hidden>Path of the post<input name="file" placeholder="posts/my-post.md" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
 <label class="wide">Format<select name="format"><option value="md">Markdown</option><option value="html">HTML</option></select></label>
 </form>
-<div class="preview" id="builder-preview"><img src="/badges/KR-FR.svg" alt="Badge preview" height="65"></div>
+<div class="preview" id="builder-preview"><img src="/badges/KR-FR.svg" alt="Badge preview" height="20"></div>
 <p class="hint" id="builder-hint">Sample badge. Enter a repository to display its own badge.</p>
 <div class="code"><pre tabindex="0"><code id="builder-code">${esc(`[![Kobi certificate](${publicUrl}/badge/OWNER/REPO.svg)](${publicUrl}/c/OWNER/REPO)`)}</code></pre><button class="copy" type="button" data-copy-from="builder-code">Copy</button></div>
 <h3>Components of a badge address</h3>
