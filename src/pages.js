@@ -254,7 +254,7 @@ ${flags.length || r.configError ? `<section class="outline"><span class="lab">FL
 <section class="panel"><span class="lab">BENCHMARKS</span><ul class="benches">${r.benchmarks.map(benchmarkCard).join('')}</ul></section>
 <section class="panel" id="embed" data-badge="${esc(badge)}" data-link="${esc(link)}">
 <span class="lab">EMBED</span>
-<div class="preview"><img src="${local}.svg" alt="Badge preview" height="65"></div>
+<div class="preview"><img src="${local}.svg" alt="Badge preview" height="20"></div>
 <div class="controls">
 <label>Badge<select id="embed-badge"><optgroup label="Contribution"><option value="">Score and human share</option><option value="?show=score">Score only</option><option value="?show=human">Human share only</option></optgroup><optgroup label="Benchmarks">${r.benchmarks.map((b) => `<option value="/${b.id}">${b.label}</option>`).join('')}</optgroup>${r.files.length ? `<optgroup label="One file">${r.files.map((f) => `<option value="?file=${esc(encodeURIComponent(f.path))}">${esc(f.path)}</option>`).join('')}</optgroup>` : ''}</select></label>
 <label>Theme<select id="embed-theme"><option value="">Light</option><option value="dark">Dark</option></select></label>

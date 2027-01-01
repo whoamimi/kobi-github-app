@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { badgeMarkdown, insertBadges } from '../action/readme.js';
 import { createApp } from '../src/app.js';
+import { fileBadge, MAX_WIDTH, messageBadge, reportBadge } from '../src/badge.js';
 import { BENCHMARKS } from '../src/benchmarks.js';
 import { CATALOGUE } from '../src/catalogue.js';
 import { appEnv, claude, commit, delivery, fakeGitHub } from './helpers.js';
@@ -45,6 +46,38 @@ test('the badge lookup covers every badge', () => {
   for (const b of badges) assert.match(b.svg(), /^<svg [^]*<\/svg>$/);
 });
 
+test('badges are 20px high, within the maximum width, and centre the mascot on the round end', () => {
+  const report = { score: 8.7, status: 'Certified', humanShare: 0.86, issuedAt: '2026-12-31T10:00:00Z', files: [{ path: `${'W'.repeat(99)}😀.md`, commits: 1, humanShare: null }] };
+  const svgs = [
+    ...CATALOGUE.flatMap((g) => g.badges.map((b) => b.svg())), messageBadge('W'.repeat(99), 'W'.repeat(99)), fileBadge(report, report.files[0].path),
+    reportBadge({ ...report, score: null, humanShare: null, status: 'Not enough evidence' }), reportBadge({ ...report, status: 'Needs review' })
+  ];
+  for (const svg of svgs) {
+    const [, width, height, box] = svg.match(/^<svg [^>]*? width="(\d+)" height="(\d+)" viewBox="0 0 (\d+) 200"/);
+    assert.equal(height, '20');
+    assert.ok(width <= MAX_WIDTH, svg);
+    assert.equal(Number(box), width * 10);
+    const end = [...svg.matchAll(/<text x="(\d+)" y="138" textLength="(\d+)"/g)].map(([, x, w]) => Number(x) + Number(w));
+    assert.ok(end[1] <= box - 80, svg);
+    // The round end has a radius of 100, so its middle is at 100, 100.
+    const [, x, y, w, h, frame] = svg.match(/<svg x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" overflow="visible" viewBox="([^"]+)"/).map((v, i) => (i > 0 && i < 5 ? Number(v) : v));
+    assert.deepEqual([x + w / 2, y + h / 2], [100, 100]);
+    // The mascot's body is 18 down and 2 across. Its lobes reach from 4 to 96 and 5 to 94; with the cap and outline, from 10 to 116.
+    const [left, top, side] = frame.split(' ').map(Number);
+    const middle = svg.includes('class="cap"') ? 63 : 67.5;
+    assert.ok(Math.abs(left + side / 2 - 52) < 0.5 && Math.abs(top + side / 2 - middle) < 0.5, frame);
+  }
+});
+
+test('the scale of a badge can be set, within limits', async () => {
+  const size = async (query) => (await text(createApp(), `/badges/KR-TS.svg${query}`)).match(/width="(\d+)" height="(\d+)"/).slice(1).map(Number);
+  const [width] = await size('');
+  assert.deepEqual(await size('?scale=2'), [width * 2, 40]);
+  assert.deepEqual(await size('?scale=999'), [width * 3, 60]);
+  for (const bad of ['', 'x', '0', 'NaN']) assert.deepEqual(await size(`?scale=${bad}`), [width, 20]);
+  assert.equal((await size('?scale=-4'))[1], 10);
+});
+
 test('pages say whether certificates are signed', async () => {
   const on = createApp({ env: { KOBI_CORE_URL: 'https://core.test/', KOBI_API_KEY: 'key' } });
   for (const page of ['/badges', '/guides/github', '/services']) {
@@ -62,7 +95,7 @@ test('a badge can describe one file', async () => {
   assert.match(badge, /a b\.md/);
   assert.match(badge, /50% human/);
   const missing = await text(app, '/badge/acme/notes.svg?file=%3Cscript%3E');
-  assert.match(missing, /FILE NOT LISTED/);
+  assert.match(missing, />File not listed</);
   assert.ok(!missing.includes('<script>'));
 });
 

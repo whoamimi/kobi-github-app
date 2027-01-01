@@ -48,7 +48,7 @@ test('private repositories look missing until they opt in', async () => {
   const gh = fakeGitHub({ commits: history(), isPrivate: true, installed: true });
   const closed = createApp({ fetch: gh.fetch, env: appEnv });
   assert.equal((await get(closed, '/c/acme/notes')).status, 404);
-  assert.match(await (await get(closed, '/badge/acme/notes.svg')).text(), /REPOSITORY NOT FOUND/);
+  assert.match(await (await get(closed, '/badge/acme/notes.svg')).text(), />Repository not found</);
   gh.state.files['.kobi/config.json'] = '{"publicBadge":true}';
   assert.equal((await get(createApp({ fetch: gh.fetch, env: appEnv }), '/c/acme/notes')).status, 200);
 });

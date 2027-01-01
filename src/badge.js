@@ -1,5 +1,8 @@
-// SVG badges. GitHub serves these through an image proxy, so they must be fully
+// SVG badges, generated the way badgen.net does it: one string, with the width of the text added up from a table of
+// Verdana's characters, so nothing has to be rendered to know how wide a badge is. The layout is badgen's too (a label,
+// then a value, 20px high), in the shape of a pill. GitHub serves badges through an image proxy, so they must be fully
 // self-contained: no web fonts, scripts or external references.
+import { WIDTHS } from './verdana.js';
 
 export const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const percent = (v) => `${Math.round(v * 100)}%`;
@@ -8,14 +11,19 @@ export const aiPercent = (humanShare) => `${100 - Math.round(humanShare * 100)}%
 export const formatDate = (iso) =>
   new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
 
+// `label` and `value` are the backgrounds of the two parts, `ink` and `light` the text on them.
 export const THEMES = {
-  blueprint: { bg: '#FFFFFF', fg: '#0B1230', mute: '#46527A', line: '#1752C9' },
-  dark: { bg: '#0F1B46', fg: '#F2F5FF', mute: '#A9B6E0', line: '#4D86FF' },
-  warn: { bg: '#FFD84D', fg: '#081028', mute: '#3A2D00', line: '#081028' },
-  draft: { bg: '#1752C9', fg: '#F2F6FF', mute: '#D6E2FF', line: '#C4D6FF' }
+  blueprint: { label: '#FFFFFF', ink: '#0B1230', value: '#1752C9', light: '#FFFFFF', line: '#1752C9' },
+  dark: { label: '#0F1B46', ink: '#F2F5FF', value: '#1752C9', light: '#FFFFFF', line: '#4D86FF' },
+  warn: { label: '#FFD84D', ink: '#081028', value: '#081028', light: '#FFD84D', line: '#081028' },
+  draft: { label: '#1752C9', ink: '#F2F6FF', value: '#0F1B46', light: '#F2F6FF', line: '#0F1B46' }
 };
-const MONO = "'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
-const HEIGHT = 65;
+
+/** The default size in pixels, and the largest: a badge is never wider than this unless its address asks for a scale. */
+export const HEIGHT = 20;
+export const MAX_WIDTH = 420;
+const MAX_LABEL = 200;
+const SCALES = [0.5, 3];
 
 const LOBES = [[50, 26], [74.7, 44], [65.3, 73], [34.7, 73], [25.3, 44]];
 const lobes = LOBES.map(([x, y], i) => `<circle class="lobe" style="animation-delay:${-0.8 * i}s" cx="${x}" cy="${y}" r="21"/>`).join('') + '<circle cx="50" cy="52" r="26"/>';
@@ -27,39 +35,38 @@ export const mascot = (withCap) => withCap
   ? `<g transform="translate(2 18)"><g fill="none" stroke="#081028" stroke-width="8">${lobes}</g><g fill="#F2F6FF">${lobes}</g>${eyes('#081028', 4)}</g>${cap}`
   : `<defs><linearGradient id="kobi" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop stop-color="#2A8BFF"/><stop offset="1" stop-color="#0236E6"/></linearGradient></defs><g transform="translate(2 18)"><g fill="url(#kobi)">${lobes}</g>${eyes('#fff', 5)}</g>`;
 
-const STYLE = `text{font-family:${MONO}}.lobe,.blink{transform-box:fill-box;transform-origin:center}.lobe{animation:p 4.2s ease-in-out infinite}.blink{animation:b 4.6s ease-in-out infinite}.look{animation:l 7.5s ease-in-out infinite}.tassel{animation:s 2.6s ease-in-out infinite}@keyframes p{50%{transform:scale(1.08)}}@keyframes b{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.08)}}@keyframes l{0%,35%,100%{transform:none}45%,60%{transform:translateX(3px)}72%,88%{transform:translateX(-3px)}}@keyframes s{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}@media(prefers-reduced-motion:reduce){.lobe,.blink,.look,.tassel{animation:none}}`;
+const STYLE = '.lobe,.blink{transform-box:fill-box;transform-origin:center}.lobe{animation:p 4.2s ease-in-out infinite}.blink{animation:b 4.6s ease-in-out infinite}.look{animation:l 7.5s ease-in-out infinite}.tassel{animation:s 2.6s ease-in-out infinite}@keyframes p{50%{transform:scale(1.08)}}@keyframes b{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.08)}}@keyframes l{0%,35%,100%{transform:none}45%,60%{transform:translateX(3px)}72%,88%{transform:translateX(-3px)}}@keyframes s{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}@media(prefers-reduced-motion:reduce){.lobe,.blink,.look,.tassel{animation:none}}';
 
-// textLength pins each run to its box, so fallback fonts cannot overflow the pill.
-function text(value, x, y, size, color, { weight = 700, spacing = 0 } = {}) {
-  const width = value.length * (size * 0.6 + spacing);
-  return { width, svg: `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}" textLength="${width.toFixed(1)}">${esc(value)}</text>` };
+// The square around the mascot's outline, with or without the cap. Its middle goes in the middle of the pill's round
+// end, so the mascot is level with the text and equally far from the edge on three sides.
+const FRAMES = { plain: '2 17.5 100 100', cap: '-1 10.2 106 106' };
+
+const measure = (chars) => chars.reduce((sum, c) => sum + (WIDTHS[c.charCodeAt()] ?? WIDTHS[64]), 0);
+
+/** Shortens text that is wider than `max`, and measures it. All lengths are in tenths of a pixel, as in badgen. */
+function fit(value, max) {
+  let chars = [...value];
+  if (measure(chars) > max) {
+    while (chars.length && measure([...chars, '…']) > max) chars.pop();
+    chars = [...chars, '…'];
+  }
+  return { text: chars.join(''), width: measure(chars) };
 }
 
-export function pill({ theme: t, eyebrow, caption, value, share, withCap, label }) {
-  const parts = [];
-  let x = 66;
-  if (eyebrow) {
-    const a = text(eyebrow.toUpperCase(), x, 29, 10, t.mute, { spacing: 1.2 });
-    const b = text(caption, x, 44, 10, t.fg);
-    parts.push(a.svg, b.svg);
-    x += Math.max(a.width, b.width) + 12;
-  }
-  if (value) {
-    if (eyebrow) { parts.push(`<path d="M${x} 18.5v28" stroke="${t.line}" stroke-width="1.5" opacity=".6"/>`); x += 13; }
-    const v = text(value, x, 41, 24, t.fg);
-    parts.push(v.svg);
-    x += v.width + 12;
-  }
-  if (share !== undefined) {
-    const fill = share === null ? 0 : Math.max(0, Math.min(1, share)) * 64;
-    parts.push(
-      `<defs><clipPath id="m"><rect x="${x}" y="19" width="64" height="10" rx="5"/></clipPath><pattern id="h" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1 0V5" stroke="${t.line}" stroke-width="2" opacity=".6"/></pattern></defs>`,
-      `<g clip-path="url(#m)"><rect x="${x}" y="19" width="64" height="10" fill="url(#h)"/><rect x="${x}" y="19" width="${fill.toFixed(1)}" height="10" fill="${t.line}"/></g><rect x="${x + 0.75}" y="19.75" width="62.5" height="8.5" rx="4.25" fill="none" stroke="${t.fg}" stroke-width="1.5"/>`,
-      text(share === null ? 'no data' : `${percent(share)} human`, x, 44, 10.5, t.mute, { weight: 500 }).svg);
-    x += 76;
-  }
-  const width = Math.ceil(x + 13);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${HEIGHT}" viewBox="0 0 ${width} ${HEIGHT}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><style>${STYLE}</style><rect width="${width}" height="${HEIGHT}" rx="${HEIGHT / 2}" fill="${t.bg}"/><rect x="4.75" y="4.75" width="${width - 9.5}" height="${HEIGHT - 9.5}" rx="${(HEIGHT - 9.5) / 2}" fill="none" stroke="${t.line}" stroke-width="1.5" stroke-dasharray="5 4"/><svg x="13" y="12" width="44" height="41" viewBox="0 0 128 118">${mascot(withCap)}</svg>${parts.join('')}</svg>`;
+/** @param title the full statement, for screen readers and as a tooltip. The pill itself only has room for the result. */
+export function pill({ theme: t, label, value, title, withCap = false }) {
+  const a = fit(label, MAX_LABEL * 10);
+  const b = fit(value, MAX_WIDTH * 10 - a.width - 390);
+  const split = a.width + 260;
+  const width = Math.ceil((split + b.width + 130) / 10) * 10;
+  const text = (x, part, color) => `<text x="${x}" y="138" textLength="${part.width}" fill="${color}">${esc(part.text)}</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width / 10}" height="${HEIGHT}" viewBox="0 0 ${width} 200" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title><style>${STYLE}</style><clipPath id="p"><rect width="${width}" height="200" rx="100"/></clipPath><g clip-path="url(#p)"><rect width="${split}" height="200" fill="${t.label}"/><rect x="${split}" width="${width - split}" height="200" fill="${t.value}"/></g><rect x="5" y="5" width="${width - 10}" height="190" rx="95" fill="none" stroke="${t.line}" stroke-width="10"/><svg x="30" y="30" width="140" height="140" overflow="visible" viewBox="${withCap ? FRAMES.cap : FRAMES.plain}">${mascot(withCap)}</svg><g font-family="Verdana,DejaVu Sans,sans-serif" font-size="110">${text(210, a, t.ink)}${text(split + 50, b, t.light)}</g></svg>`;
+}
+
+/** The badge at `scale` times its default size (0.5 to 3), as in badgen. Only the outer size changes, so it stays sharp. */
+export function scaled(svg, scale) {
+  const by = Math.min(SCALES[1], Math.max(SCALES[0], parseFloat(scale) || 1));
+  return svg.replace(/ width="(\d+)" height="(\d+)"/, (_, w, h) => ` width="${Math.round(w * by)}" height="${Math.round(h * by)}"`);
 }
 
 /** @param show full | score | human */
@@ -68,18 +75,16 @@ export function reportBadge(report, { theme = 'blueprint', show = 'full' } = {})
   const t = certified ? THEMES[theme] ?? THEMES.blueprint : report.status === 'Needs review' ? THEMES.warn : THEMES.draft;
   const score = report.score === null ? 'n/a' : report.score.toFixed(1);
   const share = report.humanShare;
+  const rated = report.score === null ? score : `${score}/10`;
+  const human = share === null ? 'n/a' : percent(share);
+  const [label, value] = show === 'score' ? ['Traceability', rated]
+    : show === 'human' ? ['Human share', human]
+    : [certified ? 'Kobi certified' : report.status, `${report.score === null ? 'score n/a' : rated} · ${share === null ? 'human n/a' : `${human} human`}`];
   return pill({
-    theme: t,
-    withCap: !certified,
-    eyebrow: show === 'full' && (certified ? 'Kobi certified' : report.status),
-    caption: `Issued ${formatDate(report.issuedAt)}`,
-    value: show !== 'human' && score,
-    share: show !== 'score' ? share : undefined,
-    label: `Kobi: ${report.status}. Reliability ${score}${report.score === null ? '' : ' of 10'}. ${share === null ? 'Contribution split unknown' : `${percent(share)} human, ${aiPercent(share)} AI`}.`
+    theme: t, withCap: !certified, label, value,
+    title: `Kobi: ${report.status}. Traceability ${score}${report.score === null ? '' : ' of 10'}. ${share === null ? 'Contribution split unknown' : `${human} human, ${aiPercent(share)} AI`}, by declared evidence. Issued ${formatDate(report.issuedAt)}.`
   });
 }
-
-const short = (name, max) => { const c = [...name]; return c.length > max ? `${c.slice(0, max - 1).join('')}…` : name; };
 
 /** One file of a report, such as a blog post kept in the repository. */
 export function fileBadge(report, path, { theme = 'blueprint' } = {}) {
@@ -87,23 +92,30 @@ export function fileBadge(report, path, { theme = 'blueprint' } = {}) {
   if (!file) return messageBadge('File not listed', 'See the files on the certificate');
   const share = file.humanShare;
   return pill({
-    theme: THEMES[theme] ?? THEMES.blueprint, eyebrow: 'File record', caption: short(path.split('/').at(-1), 32), share,
-    label: `Kobi file record: ${path}, ${file.commits} commit${file.commits === 1 ? '' : 's'} read. ${share === null ? 'Contribution split unknown' : `${percent(share)} human, ${aiPercent(share)} AI`}.`
+    theme: THEMES[theme] ?? THEMES.blueprint, label: path.split('/').at(-1),
+    value: share === null ? 'human n/a' : `${percent(share)} human`,
+    title: `Kobi file record: ${path}, ${file.commits} commit${file.commits === 1 ? '' : 's'} read. ${share === null ? 'Contribution split unknown' : `${percent(share)} human, ${aiPercent(share)} AI`}.`
   });
 }
 
+// Names that do not fit in a badge
+const SHORT = { 'Brier score': 'Brier', 'Selective accuracy': 'sel. accuracy' };
+
 export function benchmarkBadge(b, { theme = 'blueprint' } = {}) {
   const evaluated = b.state === 'evaluated';
-  const value = evaluated ? b.results.map((r) => r.display).join(' · ') : '';
-  const caption = evaluated
-    ? `${b.results.map((r) => r.metric).join(' · ')} · n=${b.cases}${b.source === 'repository cases' ? ' · self-reported' : ''}`
+  const value = evaluated
+    ? [
+        ...b.results.map((r) => `${SHORT[r.metric] ?? r.metric} ${r.display}`),
+        b.results.length === 1 && `n=${b.cases}`, // two results leave no room for it
+        b.source === 'repository cases' && 'self-reported'
+      ].filter(Boolean).join(' · ')
     : b.state === 'invalid' ? 'Invalid evaluation data' : 'Not evaluated';
   return pill({
     theme: evaluated ? THEMES[theme] ?? THEMES.blueprint : THEMES.draft,
-    withCap: !evaluated, eyebrow: b.label, caption, value,
-    label: `Kobi ${b.label}: ${evaluated ? `${b.results.map((r) => `${r.metric} ${r.display}`).join(', ')}, ${b.cases} cases, from ${b.source}` : caption}`
+    withCap: !evaluated, label: b.label, value,
+    title: `Kobi ${b.label}: ${evaluated ? `${b.results.map((r) => `${r.metric} ${r.display}`).join(', ')}, ${b.cases} cases, from ${b.source}` : value}`
   });
 }
 
 export const messageBadge = (title, caption) =>
-  pill({ theme: THEMES.draft, withCap: true, eyebrow: title, caption, label: `Kobi: ${title}. ${caption}` });
+  pill({ theme: THEMES.draft, withCap: true, label: title, value: caption, title: `Kobi: ${title}. ${caption}` });
