@@ -176,11 +176,11 @@ export function createApp({ env = {}, fetch = globalThis.fetch, now = () => Date
         const report = await lookup(target);
         if (rest.length === 2) return draw(url.searchParams.has('file') ? fileBadge(report, url.searchParams.get('file'), query) : reportBadge(report, query));
         const bench = report.benchmarks.find((b) => b.id === rest[2]);
-        return draw(bench ? benchmarkBadge(bench, query) : messageBadge('Unknown benchmark', 'Check the badge address'));
+        return draw(bench ? benchmarkBadge(bench, query) : messageBadge('Unknown benchmark', 'Check the badge address', query));
       } catch (e) {
         // Always 200: image proxies replace error responses with a broken-image icon.
         const { title } = explain(e);
-        return draw(messageBadge(title, 'No certificate issued'), 60);
+        return draw(messageBadge(title, 'No certificate issued', query), 60);
       }
     }
     if ((kind === 'c' && rest.length === 2) || (kind === 'api' && rest[0] === 'audit' && rest.length === 3)) {

@@ -46,24 +46,25 @@ test('the badge lookup covers every badge', () => {
   for (const b of badges) assert.match(b.svg(), /^<svg [^]*<\/svg>$/);
 });
 
-test('badges are 20px high, within the maximum width, and centre the mascot on the round end', () => {
+test('badges have the height of the VitePress pill, stay within the maximum width, and centre the avatar on the round end', () => {
   const report = { score: 8.7, status: 'Certified', humanShare: 0.86, humanShareRange: { low: 0.1, high: 1 }, issuedAt: '2026-12-31T10:00:00Z', files: [{ path: `${'W'.repeat(99)}😀.md`, commits: 1, humanShare: null }] };
   const svgs = [
     ...CATALOGUE.flatMap((g) => g.badges.map((b) => b.svg())), messageBadge('W'.repeat(99), 'W'.repeat(99)), fileBadge(report, report.files[0].path),
     reportBadge({ ...report, score: null, humanShare: null, status: 'Not enough evidence' }), reportBadge({ ...report, status: 'Needs review' })
   ];
   for (const svg of svgs) {
-    const [, width, height, box] = svg.match(/^<svg [^>]*? width="(\d+)" height="(\d+)" viewBox="0 0 (\d+) 200"/);
-    assert.equal(height, '20');
+    const [, width, height, box] = svg.match(/^<svg [^>]*? width="(\d+)" height="(\d+)" viewBox="0 0 (\d+) 380"/);
+    assert.equal(height, '38');
     assert.ok(width <= MAX_WIDTH, svg);
     assert.equal(Number(box), width * 10);
-    const [label, value] = [...svg.matchAll(/<text x="([\d.]+)" y="140" textLength="(\d+)"/g)].map(([, x, w]) => [Number(x), Number(x) + Number(w)]);
-    const split = Number(svg.match(/<rect x="(\d+)" width/)[1]);
-    assert.equal(value[0] - split, box - value[1], 'the value is in the middle of its part');
-    assert.ok(value[0] - split >= 65);
-    // The round end has a radius of 100, so its middle is at 100, 100. The flower is 132 wide there.
-    assert.match(svg, /<g transform="translate\(100 100\)scale\(1\.32\)">/);
-    assert.equal(label[0] - 166, split - label[1], 'the label is in the middle between the avatar and the value');
+    // A name and a value for each line between the facts, and the same space after the last as in the VitePress pill
+    const texts = [...svg.matchAll(/<text x="(\d+)" y="(165|273)" textLength="(\d+)"/g)].map(([, x, , w]) => [Number(x), Number(x) + Number(w)]);
+    const lines = [...svg.match(/<path d="((M\d+ 82V298)+)"/)[1].matchAll(/M(\d+)/g)].map(([, x]) => Number(x));
+    assert.deepEqual(texts.map(([x]) => x), [...lines, ...lines].map((x) => x + 85));
+    const space = box - Math.max(...texts.map(([, end]) => end));
+    assert.ok(space >= 218 && space < 228, svg);
+    // The round end has a radius of 190, so its middle is at 190, 190.
+    assert.match(svg, /<g transform="translate\(190 190\)scale\(2\)">/);
     assert.doesNotMatch(svg, /<image/);
   }
 });
@@ -71,10 +72,10 @@ test('badges are 20px high, within the maximum width, and centre the mascot on t
 test('the scale of a badge can be set, within limits', async () => {
   const size = async (query) => (await text(createApp(), `/badges/KR-TS.svg${query}`)).match(/width="(\d+)" height="(\d+)"/).slice(1).map(Number);
   const [width] = await size('');
-  assert.deepEqual(await size('?scale=2'), [width * 2, 40]);
-  assert.deepEqual(await size('?scale=999'), [width * 3, 60]);
-  for (const bad of ['', 'x', '0', 'NaN']) assert.deepEqual(await size(`?scale=${bad}`), [width, 20]);
-  assert.equal((await size('?scale=-4'))[1], 10);
+  assert.deepEqual(await size('?scale=2'), [width * 2, 76]);
+  assert.deepEqual(await size('?scale=999'), [width * 3, 114]);
+  for (const bad of ['', 'x', '0', 'NaN']) assert.deepEqual(await size(`?scale=${bad}`), [width, 38]);
+  assert.equal((await size('?scale=-4'))[1], 19);
 });
 
 test('pages say whether certificates are signed', async () => {

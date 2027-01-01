@@ -34,12 +34,12 @@ ${table(g.title, ['Acronym', 'Protocol family', 'Badge preview', 'Metrics displa
     b.notes
   ]))}</section>`).join('\n')}
 <h2>Display options</h2>
-<p>The parameter ${c('theme=dark')} selects a dark background, for example ${c('.svg?theme=dark')} or ${c('.svg?show=score&theme=dark')}. It has no effect on badges with the status Needs review or Draft, or on badges without a result, because their colour denotes that status.</p>
-<p>A badge is drawn in the same way as those of <a href="https://badgen.net">badgen.net</a>: a label and a value, whose width is computed from a table of character widths. By default, it is 20 pixels high and at most 420 pixels wide. Longer text is shortened, and the full statement is the title of the image. The size in use depends on where the badge is displayed:</p>
+<p>The parameter ${c('theme=dark')} selects a dark background, for example ${c('.svg?theme=dark')} or ${c('.svg?show=score&theme=dark')}.</p>
+<p>A badge is drawn in the same way as those of <a href="https://badgen.net">badgen.net</a>: the width of its text is computed from a table of character widths. Its design is that of the pill in the VitePress plugin, and is the same in every client. The avatar wears a cap if a result is missing or the status is not Traceable. By default, a badge is 38 pixels high and at most 420 pixels wide. Longer text is shortened, and the full statement is the title of the image. The size in use depends on where the badge is displayed:</p>
 ${table('Size of a badge', ['Location', 'Size'], [
     ['README files and other Markdown on GitHub', `The default size, reduced if the column is narrower. The parameter ${c('scale')}, from 0.5 to 3, changes it, for example ${c('.svg?scale=1.5')}`],
-    ['VitePress plugin', '1.25 times the size of the surrounding text, from 18 to 29 pixels high'],
-    ['WordPress plugin', 'The same proportion and limits. The badge is text instead of an image, and wraps in a narrow column']
+    ['VitePress plugin', '2.375 times the size of the surrounding text: 38 pixels high in 16-pixel text'],
+    ['WordPress plugin', 'The same proportion, with text from 8 to 13 pixels. The badge is text instead of an image, and wraps in a narrow column']
   ])}
 <p>The procedure for embedding a badge is described in <a href="/guides/github#markdown">GitHub App and Action</a>.</p>`
 });

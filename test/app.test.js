@@ -36,7 +36,7 @@ test('serves certificate, JSON and badges, auditing once', async () => {
   assert.equal(page.status, 200);
   assert.match(await page.text(), /acme\/notes/);
   assert.match(badge.headers.get('content-type'), /svg/);
-  assert.match(await badge.text(), />5\.0\/10 · 92% human \(declared\)</);
+  assert.match(await badge.text(), />5\.0\/10<.*>92%</);
   const report = await (await get(app, '/api/audit/ACME/notes')).json();
   assert.equal(report.counts.human, 12);
   assert.equal(report.counts.ai, 1);
